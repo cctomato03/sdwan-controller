@@ -25,7 +25,7 @@ else
   esac
 fi
 
-OUT="testbed/artifacts"
+OUT="$ROOT/testbed/artifacts"
 echo "==> 构建目标架构: linux/${TARGET_ARCH}"
 mkdir -p "$OUT"
 
