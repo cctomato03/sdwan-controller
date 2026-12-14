@@ -58,6 +58,16 @@ jobs:
         run: |
           set -euo pipefail
           # 取所有形如 vX.Y.Z 的 tag，按版本号排序取最大值
+          # tag 推送：直接使用 tag 版本，不再递增
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            echo "tag 触发，使用版本 $VERSION"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
           BUMP="${{ github.event.inputs.bump || 'patch' }}"
 
@@ -158,8 +168,6 @@ jobs:
           LDFLAGS="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT:0:7} -X main.BuildTime=${BUILD_TIME:-unknown}"
           go build -tags embed -trimpath -ldflags "$LDFLAGS" \
             -o out/sdwan-controller ./cmd/controller
-          go build -trimpath -ldflags "$LDFLAGS" \
-            -o out/sdwan-agent ./cmd/agent
 
       - name: 打包
         shell: bash
@@ -173,7 +181,7 @@ jobs:
           PKG="sdwan-${SUFFIX}"
           mkdir -p "$PKG/configs" "$PKG/deploy" "$PKG/docs"
 
-          mv sdwan-controller sdwan-agent nebula "$PKG/"
+          mv sdwan-controller nebula "$PKG/"
           cp ../configs/config.yaml "$PKG/configs/"
           cp ../deploy/Dockerfile "$PKG/deploy/" 2>/dev/null || true
           cp ../README.md "$PKG/" 2>/dev/null || true
@@ -241,8 +249,9 @@ jobs:
             | `sdwan-linux-arm64.tar.gz` | ARM64 | 鲲鹏/飞腾/Ampere 等 ARM 服务器、树莓派 4+ |
             | `SHA256SUMS.txt` | — | 产物校验和 |
 
-            每个包内含：`sdwan-controller`（内嵌前端）、`sdwan-agent`、`nebula`、
+            每个包内含：`sdwan-controller`（内嵌前端）、`nebula`、
             `configs/config.yaml`、`deploy/Dockerfile`、`docs/`（全部文档，含验收测试报告）、`VERSION.txt`。
+            节点 Agent 与安装包由数据面仓库 [sdwan-agent](https://github.com/cctomato03/sdwan-agent) 发布。
 
             ### 快速开始
 
@@ -252,7 +261,7 @@ jobs:
             # ARM64
             # tar -xzf sdwan-linux-arm64.tar.gz && cd sdwan-linux-arm64
 
-            chmod +x sdwan-controller sdwan-agent nebula
+            chmod +x sdwan-controller nebula
             ./sdwan-controller -v          # 查看版本
             ./sdwan-controller -c configs/config.yaml
             ```
