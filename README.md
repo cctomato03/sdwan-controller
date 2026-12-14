@@ -11,6 +11,8 @@ SD-WAN **控制面**工程（集中管控平台）：**Go + Gin + GORM** 后端�
 > 数据面（节点 Agent / lighthouse / relay）见姊妹仓库
 > [cctomato03/sdwan-agent](https://github.com/cctomato03/sdwan-agent)。
 > 两仓通过 `internal/protocol` 副本保持协议一致（CI 自动校验）。
+> 仓库为私有时，需在仓库 Secrets 配置 `CROSS_REPO_TOKEN`（具备对侧仓库读权限的 PAT），
+> 否则 CI 跳过协议比对并提示。
 
 > 📘 二次开发看 [docs/开发手册.md](./docs/开发手册.md) ｜ 🖱 功能使用看 [docs/SD-WAN系统操作使用手册.md](./docs/SD-WAN系统操作使用手册.md)（面向业务人员，含截图）
 >
