@@ -25,8 +25,6 @@ jobs:
   backend:
     name: 后端校验（fmt / vet / test）
     runs-on: ubuntu-latest
-    env:
-      CROSS_REPO_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,22 +45,16 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # 两仓均为私有时，跨仓 checkout 需要 PAT（repo 权限）；未配置时跳过并提示。
+      # 对侧仓库为公开仓库，默认 GITHUB_TOKEN 即可检出；若改为私有，需配置 CROSS_REPO_TOKEN（repo 权限 PAT）。
       - name: 检出数据面仓库（协议一致性）
-        if: env.CROSS_REPO_TOKEN != ''
         uses: actions/checkout@v4
         with:
           repository: cctomato03/sdwan-agent
-          token: ${{ env.CROSS_REPO_TOKEN }}
+          token: ${{ secrets.CROSS_REPO_TOKEN || github.token }}
           path: .agent
 
       - name: 协议一致性检查
-        if: env.CROSS_REPO_TOKEN != ''
         run: bash scripts/check-protocol.sh .agent
-
-      - name: 协议一致性检查（未配置跨仓令牌时跳过）
-        if: env.CROSS_REPO_TOKEN == ''
-        run: echo "::warning::未配置 CROSS_REPO_TOKEN，跳过跨仓协议校验；本地请运行 bash scripts/check-protocol.sh ../sdwan-agent"
 
       - name: go test
         run: go test ./... -count=1 -timeout 600s
