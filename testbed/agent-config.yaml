@@ -1,0 +1,15 @@
+# Agent 配置文件（容器内使用；token 与 SN 由启动参数传入）
+sdwan:
+  public_url: http://controller:8090
+  data_dir: /var/lib/sdwan
+  nebula_bin: /opt/nebula/nebula
+  agent:
+    controller_url: http://controller:8090
+    enroll_token: ""
+    data_dir: /var/lib/sdwan
+    nebula_bin: /opt/nebula/nebula
+    interface: eth0
+    manage_nebula: true
+    insecure_skip_verify: false
+    heartbeat_interval: 5s
+    state_dir: /var/lib/sdwan/state

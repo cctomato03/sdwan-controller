@@ -1,0 +1,62 @@
+# ================ Go 构建产物 ================
+/bin/
+/dist/
+# 测试床二进制（体积大，用 testbed/build-artifacts.sh 按需构建）
+/testbed/artifacts/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+coverage.out
+coverage.html
+
+# ================ 前端 ================
+web/node_modules/
+web/dist/
+web/.vite/
+web/*.local
+internal/webui/dist/
+
+# ================ 运行期产物 ================
+logs/
+/storage/
+uploads/
+*.log
+*.pid
+# 验收证据日志需要随文档入库
+!docs/evidence/*.log
+# 前端 src/utils/storage 是源码目录，不能因上面的 storage/ 规则被误忽略
+!web/src/utils/storage/
+!web/src/utils/storage/**
+
+# ================ 本地私有配置（含密钥） ================
+configs/config.local.yaml
+configs/config.*.local.yaml
+.env
+.env.*
+!.env.example
+# 前端构建必需的 env 文件（VITE_ 变量，必须入库，Docker / CI 都依赖）
+!web/.env
+!web/.env.development
+!web/.env.production
+
+# ================ 临时文件 / 工具输出 ================
+.survey/
+tmp_*
+*.tmp
+*.bak
+
+# ================ IDE / 操作系统 ================
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 测试床运行结果（每次生成）
+/testbed/results/

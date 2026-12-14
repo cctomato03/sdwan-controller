@@ -1,0 +1,129 @@
+# SD-WAN 单机生产部署：控制器（内嵌 Web）+ MySQL 8 + Redis
+#
+# 推荐用交互式安装脚本生成 deploy/.env 后启动：
+#   sudo bash scripts/install.sh
+# 手动启动：
+#   docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
+#
+# 环境变量命名：APP__<配置路径，层级用 __ 分隔>。deploy/.env 由安装脚本生成（0600）。
+# 项目名可用 COMPOSE_PROJECT_NAME 覆盖（多套实例共存时区分容器/卷）
+name: ${COMPOSE_PROJECT_NAME:-sdwan}
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: ${SDWAN_IMAGE:-sdwan-controller:latest}
+    container_name: ${COMPOSE_PROJECT_NAME:-sdwan}-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:8080"
+      # 管理通道 mTLS（可选，--mtls 时放通 8443）；未启用时该端口无服务
+      - "${MTLS_PORT:-8443}:8443"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      APP__APP__ENV: prod
+      APP__APP__MODE: release
+      APP__APP__PORT: "8080"
+      APP__APP__ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 deploy/.env 配置 ADMIN_PASSWORD}
+      APP__JWT__SECRET: ${JWT_SECRET:?请在 deploy/.env 配置 JWT_SECRET}
+      APP__JWT__SECRET_PREVIOUS: ${JWT_SECRET_PREVIOUS:-}
+      APP__MYSQL__DRIVER: mysql
+      APP__MYSQL__DSN: "root:${MYSQL_ROOT_PASSWORD:?请在 deploy/.env 配置 MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/web_basic?charset=utf8mb4&parseTime=True&loc=Local&timeout=10s&clientFoundRows=true"
+      APP__REDIS__ADDR: "redis:6379"
+      APP__REDIS__PASSWORD: ""
+      APP__STORAGE__TYPE: local
+      APP__SCHEDULER__SHELL_ENABLED: "${SCHEDULER_SHELL_ENABLED:-false}"
+      APP__INTEGRATION__ENABLED: "${INTEGRATION_ENABLED:-false}"
+      APP__INTEGRATION__API_KEY: "${INTEGRATION_API_KEY:-}"
+      APP__INTEGRATION__TENANT_ID: "1"
+      APP__SDWAN__DATA_DIR: /app/data/sdwan
+      # 控制面只做集中管控；节点侧 Agent 才运行 Nebula
+      APP__SDWAN__CONTROLLER__ENABLE_NEBULA: "false"
+      APP__SDWAN__PUBLIC_URL: ${SDWAN_PUBLIC_URL:-http://127.0.0.1:8080}
+      APP__SDWAN__PKI_SECRET: ${PKI_SECRET:?请在 deploy/.env 配置 PKI_SECRET}
+      APP__SDWAN__CRYPTO_ALGORITHM: ${CRYPTO_ALGORITHM:-aes}
+      APP__SDWAN__PRIVACY_MASK: "${PRIVACY_MASK:-false}"
+      # 生产默认要求设备先在库存台账登记并出库，才能入网
+      APP__SDWAN__INVENTORY_REQUIRED: "${INVENTORY_REQUIRED:-true}"
+      # 管理通道 mTLS：默认关闭；开启后节点需能访问 8443
+      APP__SDWAN__CONTROLLER__MTLS__ENABLED: "${MTLS_ENABLED:-false}"
+      APP__SDWAN__CONTROLLER__MTLS__LISTEN: "0.0.0.0:8443"
+      # 单机部署不启用 HA；多实例共享 MySQL 时设为 true
+      APP__SDWAN__CONTROLLER__HA__ENABLED: "${HA_ENABLED:-false}"
+      APP__SDWAN__CONTROLLER__HA__TTL: "${HA_TTL:-15s}"
+    volumes:
+      - app-logs:/app/logs
+      - app-storage:/app/storage
+      - app-data:/app/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    networks:
+      - sdwan
+
+  mysql:
+    image: mysql:8.0
+    container_name: ${COMPOSE_PROJECT_NAME:-sdwan}-mysql
+    restart: unless-stopped
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_general_ci
+      --default-authentication-plugin=mysql_native_password
+      --lower_case_table_names=0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 deploy/.env 配置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: web_basic
+      TZ: ${TZ:-Asia/Shanghai}
+    # 数据库默认不对外暴露（仅容器网络内访问）；需外部运维时设置 MYSQL_HOST_PORT
+    ports:
+      - "${MYSQL_BIND:-127.0.0.1}:${MYSQL_HOST_PORT:-33307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks:
+      - sdwan
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-sdwan}-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_BIND:-127.0.0.1}:${REDIS_HOST_PORT:-36380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - sdwan
+
+volumes:
+  mysql-data:
+  redis-data:
+  app-logs:
+  app-storage:
+  app-data:
+
+networks:
+  sdwan:
+    driver: bridge

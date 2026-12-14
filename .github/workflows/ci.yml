@@ -1,0 +1,121 @@
+# SD-WAN 持续集成
+#
+# 触发：所有 push 与 PR（含只改文档的变更也做基础校验）
+# 内容：gofmt / go vet / go test 全量 + 前端类型检查与构建 + 构建冒烟
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.26'
+
+jobs:
+  backend:
+    name: 后端校验（fmt / vet / test）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: gofmt 检查
+        run: |
+          OUT=$(gofmt -l ./cmd ./internal ./pkg)
+          if [ -n "$OUT" ]; then
+            echo "以下文件未通过 gofmt："
+            echo "$OUT"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: 检出数据面仓库（协议一致性）
+        uses: actions/checkout@v4
+        with:
+          repository: cctomato03/sdwan-agent
+          path: .agent
+
+      - name: 协议一致性检查
+        run: bash scripts/check-protocol.sh .agent
+
+      - name: go test
+        run: go test ./... -count=1 -timeout 600s
+
+  frontend:
+    name: 前端校验（类型检查 + 构建）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 安装依赖
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查与构建
+        working-directory: web
+        run: pnpm build
+
+  build-smoke:
+    name: 构建冒烟（linux/amd64）
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 构建前端
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: 同步前端产物并编译二进制
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          rm -rf internal/webui/dist
+          mkdir -p internal/webui/dist
+          cp -r web/dist/. internal/webui/dist/
+          go build -tags embed -trimpath -o /tmp/sdwan-controller ./cmd/controller
+          go build -trimpath -o /tmp/sdwan-agent ./cmd/agent
+          /tmp/sdwan-controller -v

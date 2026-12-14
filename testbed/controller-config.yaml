@@ -1,0 +1,89 @@
+# 控制器配置文件（容器内使用；环境变量 APP__XXX__YYY 优先）
+app:
+  name: sdwan-controller
+  env: test
+  port: 8090
+  mode: release
+  timezone: Asia/Shanghai
+  admin_password: Admin@123456
+
+mysql:
+  driver: sqlite
+  sqlite_path: /app/data/sdwan.db
+
+redis:
+  enabled: false
+  optional: true
+
+jwt:
+  secret: "e2e-secret-please-change-0123456789abcdef"
+  access_ttl: 24h
+  refresh_ttl: 168h
+  issuer: sdwan
+
+auth:
+  single_session: false
+  max_fail_count: 50
+  lock_minutes: 1
+  captcha_enabled: false
+  pwd_min_len: 8
+
+upload:
+  max_size_mb: 20
+  allow_ext: [txt, png, jpg, pdf]
+
+storage:
+  type: local
+  local:
+    base_dir: /app/storage
+    url_prefix: /static
+
+log:
+  level: info
+  dir: /app/logs
+  console: true
+
+tenant:
+  default_id: 1
+
+metrics:
+  enabled: true
+  token: ""
+
+swagger:
+  enabled: false
+
+scheduler:
+  enabled: true
+  pool_size: 4
+  shell_enabled: false
+
+sdwan:
+  enabled: true
+  region_id: region-default
+  region_name: 默认区域
+  data_dir: /var/lib/sdwan
+  nebula_bin: /opt/nebula/nebula
+  public_url: http://controller:8090
+  enrollment_ttl: 24h
+  pki_secret: "e2e-pki-secret-0123456789abcdef"
+  agent:
+    controller_url: http://controller:8090
+    data_dir: /var/lib/sdwan
+    nebula_bin: /opt/nebula/nebula
+    interface: eth0
+    manage_nebula: true
+    heartbeat_interval: 5s
+    state_dir: /var/lib/sdwan/state
+  controller:
+    leader_ttl: 15s
+    enable_nebula: true
+    require_enroll_signature: false
+    # 管理通道双向 TLS（指标 12）：Agent 用审批时签发的 mgmt 证书访问 /agent/*
+    mtls:
+      enabled: true
+      listen: 0.0.0.0:8443
+      hosts: [controller, localhost, 127.0.0.1, 10.77.0.10]
+
+integration:
+  enabled: false

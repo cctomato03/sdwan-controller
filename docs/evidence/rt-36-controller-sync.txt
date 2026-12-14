@@ -1,0 +1,4 @@
+rt-36-controller-sync|7|同步任务触发成功|PASS|
+rt-36-controller-sync|7|策略快照已同步到二级控制器|PASS|
+rt-36-controller-sync|36|二级控制器可独立查询同步后的策略|PASS|
+rt-36-controller-sync|36|网络/拓扑快照已同步|PASS|

@@ -1,0 +1,269 @@
+# SD-WAN 自动构建与发布
+#
+# 触发：push 到 master/main 分支（跳过仅文档/CI 变更）
+# 流程：计算下一个补丁版本 → 构建前端+后端 → 打包产物 → 创建 Release 并上传
+#
+# 版本号从 1.0.0 开始，每次成功发布后补丁号 +1（1.0.0 → 1.0.1 → 1.0.2 ...），
+# 基于仓库已有的最大 v* tag 递增，保证并发/重试时不会重复。
+name: Release
+
+on:
+  push:
+    branches: [master, main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '.github/**'
+      - '.gitignore'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: '版本递增类型'
+        required: false
+        default: 'patch'
+        type: choice
+        options: [patch, minor, major]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.26'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. 计算下一个版本号：取仓库现有最大 v* tag，补丁号 +1（无 tag 时从 1.0.0 起）
+  # ---------------------------------------------------------------------------
+  prepare:
+    name: 计算版本号
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: 检出代码（需完整 tag 历史）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 计算版本
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 取所有形如 vX.Y.Z 的 tag，按版本号排序取最大值
+          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          BUMP="${{ github.event.inputs.bump || 'patch' }}"
+
+          if [ -z "$LATEST" ]; then
+            MAJOR=1; MINOR=0; PATCH=0
+            echo "未发现已有版本 tag，本次从 1.0.0 开始"
+          else
+            echo "最新版本: $LATEST"
+            V="${LATEST#v}"
+            MAJOR=$(echo "$V" | cut -d. -f1)
+            MINOR=$(echo "$V" | cut -d. -f2)
+            PATCH=$(echo "$V" | cut -d. -f3)
+            case "$BUMP" in
+              major) MAJOR=$((MAJOR+1)); MINOR=0; PATCH=0 ;;
+              minor) MINOR=$((MINOR+1)); PATCH=0 ;;
+              *)     PATCH=$((PATCH+1)) ;;   # patch 与默认一致：1.0.0 起逐一递增
+            esac
+          fi
+
+          VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}"   >> "$GITHUB_OUTPUT"
+          echo "prerelease=false"  >> "$GITHUB_OUTPUT"
+          echo "本次发布版本: v${VERSION}"
+
+  # ---------------------------------------------------------------------------
+  # 2. 构建：前端产物 → 后端（go:embed）→ 交叉编译 Ubuntu 两个架构 + 打包
+  #
+  # 产品仅支持 Ubuntu（x86_64 / ARM64），不构建 Windows / macOS。
+  # ---------------------------------------------------------------------------
+  build:
+    name: 构建产物
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            suffix: linux-amd64
+          - goos: linux
+            goarch: arm64
+            suffix: linux-arm64
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 构建前端
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: 同步前端产物到 embed 目录
+        run: |
+          rm -rf internal/webui/dist
+          mkdir -p internal/webui/dist
+          cp -r web/dist/. internal/webui/dist/
+
+      - name: 构建 nebula 数据面（匹配 go.mod 版本）
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p out
+          go build -trimpath -ldflags "-s -w" \
+            -o out/nebula github.com/slackhq/nebula/cmd/nebula
+
+      - name: 构建 controller（内嵌前端）
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          BUILD_TIME: ${{ github.event.head_commit.timestamp || '' }}
+        run: |
+          LDFLAGS="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT:0:7} -X main.BuildTime=${BUILD_TIME:-unknown}"
+          go build -tags embed -trimpath -ldflags "$LDFLAGS" \
+            -o out/sdwan-controller ./cmd/controller
+          go build -trimpath -ldflags "$LDFLAGS" \
+            -o out/sdwan-agent ./cmd/agent
+
+      - name: 打包
+        shell: bash
+        working-directory: out
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          PKG="sdwan-${SUFFIX}"
+          mkdir -p "$PKG/configs" "$PKG/deploy" "$PKG/docs"
+
+          mv sdwan-controller sdwan-agent nebula "$PKG/"
+          cp ../configs/config.yaml "$PKG/configs/"
+          cp ../deploy/Dockerfile "$PKG/deploy/" 2>/dev/null || true
+          cp ../README.md "$PKG/" 2>/dev/null || true
+          cp ../RELEASE.md "$PKG/" 2>/dev/null || true
+          # 随包附带全部文档，便于验收人员对照操作
+          cp ../docs/*.md "$PKG/docs/" 2>/dev/null || true
+
+          # 附：版本信息
+          {
+            echo "version=${VERSION}"
+            echo "commit=${COMMIT}"
+            echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "platform=${SUFFIX}"
+            echo "arch=$(uname -m)"
+          } > "$PKG/VERSION.txt"
+
+          tar -czf "${PKG}.tar.gz" "$PKG"
+          ls -lh
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdwan-${{ matrix.suffix }}
+          path: out/*.tar.gz
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 3. 发布：合并各架构产物，创建 tag + GitHub Release 并上传
+  # ---------------------------------------------------------------------------
+  release:
+    name: 创建 Release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载全部产物
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 生成校验和
+        working-directory: dist
+        run: |
+          ls -lh
+          sha256sum *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 创建 Release 并上传产物
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: SD-WAN ${{ needs.prepare.outputs.tag }}
+          body: |
+            ## SD-WAN ${{ needs.prepare.outputs.tag }}
+
+            自动构建发布 · commit `${{ github.sha }}`
+
+            **运行平台**：Ubuntu Linux（x86_64 / ARM64）
+
+            ### 产物说明
+
+            | 文件 | 架构 | 适用主机 |
+            |------|------|---------|
+            | `sdwan-linux-amd64.tar.gz` | x86_64 | 通用 Intel/AMD 服务器、云主机 |
+            | `sdwan-linux-arm64.tar.gz` | ARM64 | 鲲鹏/飞腾/Ampere 等 ARM 服务器、树莓派 4+ |
+            | `SHA256SUMS.txt` | — | 产物校验和 |
+
+            每个包内含：`sdwan-controller`（内嵌前端）、`sdwan-agent`、`nebula`、
+            `configs/config.yaml`、`deploy/Dockerfile`、`docs/`（全部文档，含验收测试报告）、`VERSION.txt`。
+
+            ### 快速开始
+
+            ```bash
+            # x86_64
+            tar -xzf sdwan-linux-amd64.tar.gz && cd sdwan-linux-amd64
+            # ARM64
+            # tar -xzf sdwan-linux-arm64.tar.gz && cd sdwan-linux-arm64
+
+            chmod +x sdwan-controller sdwan-agent nebula
+            ./sdwan-controller -v          # 查看版本
+            ./sdwan-controller -c configs/config.yaml
+            ```
+
+            ### 验收
+
+            按 `docs/SD-WAN系统验收测试报告.md` 逐条执行（含硬件配置、环境部署、每步操作与预期结果）。
+
+            > 校验完整性：`sha256sum -c SHA256SUMS.txt`
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          generate_release_notes: false
+          fail_on_unmatched_files: true

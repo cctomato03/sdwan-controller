@@ -1,0 +1,140 @@
+app:
+  name: sdwan-controller
+  env: dev
+  port: 8090
+  mode: debug
+  timezone: Asia/Shanghai
+  lang: zh-CN
+  admin_password: "" # 首次初始化超管密码，留空则随机生成并打印日志
+  cors_origins:
+    - http://localhost:5173
+    - http://127.0.0.1:5173
+
+mysql:
+  # 生产默认 mysql；本地开箱即用可选 sqlite（无需外部数据库）
+  driver: sqlite
+  sqlite_path: ./data/sdwan.db
+  dsn: "root:root123@tcp(127.0.0.1:3306)/sdwan?charset=utf8mb4&parseTime=True&loc=Local&timeout=10s&clientFoundRows=true"
+  max_idle: 10
+  max_open: 100
+  conn_max_lifetime_min: 60
+  slow_threshold_ms: 200
+  auto_migrate: true # 生产建议 false，由发布流程显式执行
+  log_sql: false
+
+redis:
+  enabled: true
+  optional: true # 无 Redis 时降级为进程内缓存（单实例）
+  addr: "127.0.0.1:6379"
+  password: ""
+  db: 0
+  prefix: "sdwan:"
+  pool_size: 50
+
+jwt:
+  secret: "dev-only-secret-please-change-in-production"
+  secret_previous: ""
+  access_ttl: 2h
+  refresh_ttl: 168h
+  issuer: sdwan
+
+auth:
+  single_session: false
+  max_fail_count: 5
+  lock_minutes: 10
+  captcha_enabled: true
+  pwd_min_len: 8
+  pwd_expire_days: 0
+
+upload:
+  max_size_mb: 20
+  allow_ext: [jpg, jpeg, png, gif, webp, pdf, doc, docx, xls, xlsx, ppt, pptx, zip, txt, mp4]
+
+storage:
+  type: local # local | oss
+  local:
+    base_dir: ./storage
+    url_prefix: /static
+  oss:
+    endpoint: oss-cn-hangzhou.aliyuncs.com
+    bucket: my-bucket
+    access_key: ""
+    secret_key: ""
+    domain: ""
+    private: false
+    sign_expire: 3600
+
+log:
+  level: info
+  dir: ./logs
+  max_size_mb: 100
+  max_backups: 30
+  max_age_days: 30
+  console: true
+
+# 租户：隔离随登录态常开，这里只配置默认租户
+tenant:
+  default_id: 1
+
+# Prometheus 指标（GET /metrics）；token 非空时抓取需带 X-Metrics-Token 头
+metrics:
+  enabled: true
+  token: ""
+
+# 在线接口文档（/swagger/index.html，完全离线，无 CDN 依赖）
+swagger:
+  enabled: true
+  title: SDWAN 控制面接口文档
+  desc: 基于 Nebula 的 SDWAN 控制面 · RBAC 权限 · 多租户
+
+scheduler:
+  enabled: true
+  pool_size: 10
+  # 是否允许「Shell 脚本」型定时任务（job_type=3）。
+  # 打开后，拥有 system:job:create 权限的用户可以在服务器上执行任意 sh/bash/python 脚本，
+  # 仅在你明确需要「后台自定义任务内容」且能管控权限时开启；默认关闭。
+  shell_enabled: false
+# SDWAN 业务模块（控制面 + 节点 Agent 共用）
+sdwan:
+  enabled: true
+  region_id: region-default
+  region_name: 默认区域
+  data_dir: ./data/sdwan
+  nebula_bin: "" # 留空则使用 PATH 中的 nebula
+  public_url: http://127.0.0.1:8090
+  enrollment_ttl: 24h
+  # 落库私钥加密算法：aes（默认）| sm4（国密）
+  crypto_algorithm: aes
+  # 审计/采集详情中的 IPv4 末段脱敏（指标 22）
+  privacy_mask: false
+  # 生产建议 true：设备必须先在库存台账登记并出库才能入网
+  inventory_required: false
+  # CA/节点私钥落库加密密钥；生产用环境变量 APP__SDWAN__PKI_SECRET 覆盖（留空回落 jwt.secret）
+  pki_secret: ""
+  controller:
+    sync_peers: []
+    sync_token: ""
+    leader_ttl: 15s
+    enable_nebula: true
+    # 管理通道双向 TLS（指标 12）；启用后需放通 listen 端口
+    mtls:
+      enabled: false
+      listen: 0.0.0.0:8443
+      # 自定义证书时同时提供 cert_file/key_file/server_ca_file
+      hosts: []
+    # 双活领导租约（指标 35）；多实例共享数据库时开启
+    ha:
+      enabled: false
+      ttl: 15s
+      holder: ""
+    # 公开入网接口强制 HMAC 签名 + 时间窗/nonce 防重放；默认关闭以兼容既有 Agent，
+    # 生产建议开启（开启后 enroll/submit/status/claim 均需 timestamp/nonce/signature）。
+    require_enroll_signature: false
+
+# 业务系统对接（开放接口）：把外部系统的消息/待办推进本系统
+# 打开后必须配置 api_key（生产用环境变量 APP__INTEGRATION__API_KEY 覆盖）
+integration:
+  enabled: false
+  api_key: ""
+  # 开放接口写入的租户
+  tenant_id: 1

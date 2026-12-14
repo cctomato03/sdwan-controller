@@ -1,0 +1,2 @@
+rt-35-ha|35|双实例共享租约且仅一个主控|PASS|holder=0af249f8fe52:18091
+rt-35-ha|35|主控停机后备控接管租约|PASS|holder=eb1cba6d7b62:18090
