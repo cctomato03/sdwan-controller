@@ -17,9 +17,19 @@ ZTP 入网、证书生命周期、策略、容灾与多虚拟网络隔离。
 
 镜像从 `artifacts/` 拷贝二进制与前端产物，这些文件不入库（体积大，`testbed/artifacts/` 已在 .gitignore 中）。
 
+测试床需要两个仓库（本仓库为控制面，Agent/Nebula 来自数据面仓库）：
+
+```bash
+git clone https://github.com/cctomato03/sdwan-controller
+git clone https://github.com/cctomato03/sdwan-agent   # 与上一行同级
+```
+
 ```bash
 # Linux amd64（默认；同时构建前端 web/dist）
 bash testbed/build-artifacts.sh
+
+# 数据面仓库不在 ../sdwan-agent 时指定
+AGENT_REPO=/path/to/sdwan-agent bash testbed/build-artifacts.sh
 
 # 仅后端（机器没有 Node/pnpm 时）
 SKIP_WEB=1 bash testbed/build-artifacts.sh
@@ -36,8 +46,8 @@ ARCH=arm64 bash testbed/build-artifacts.sh
 控制器默认同时监听 `:8443` 作为管理通道 mTLS（要求节点 mgmt 客户端证书），
 Agent 在领取凭据后自动从 HTTP 切换到 `https://controller:8443`。
 
-也可以直接从 [Releases](https://github.com/cctomato03/sdwan/releases) 下载对应平台的
-`sdwan-linux-amd64.tar.gz` 解压后拷入 `testbed/artifacts/`。
+也可以从数据面仓库 [Releases](https://github.com/cctomato03/sdwan-agent/releases) 下载
+`sdwan-linux-amd64.tar.gz` 解压后，把 `sdwan-agent`、`nebula` 拷入 `testbed/artifacts/`。
 
 ## 三、运行测试
 

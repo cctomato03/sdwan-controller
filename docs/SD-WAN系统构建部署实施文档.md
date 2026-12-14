@@ -676,9 +676,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
 ```
 sdwan-linux-amd64/
 ├── sdwan-controller            控制器（内嵌 Web）
-├── sdwan-agent                 节点 Agent
-├── nebula                      数据面
-├── agent-install/              节点安装包（复制到节点执行）
+├── nebula                      Nebula 数据面二进制（测试/离线场景）
+├── agent-install/              节点安装包（仅设置 AGENT_REPO 时打包，复制到节点执行）
 │   ├── sdwan-agent
 │   ├── nebula
 │   ├── node-install.sh
@@ -758,16 +757,31 @@ sdwan-linux-amd64/
 
 ## 15. 附录 C：从源码构建发布包
 
-仅在需要自行出包时使用（开发/定制）：
+仅在需要自行出包时使用（开发/定制）。工程已拆分为两个仓库：
+
+| 仓库 | 内容 | 产物 |
+|---|---|---|
+| [sdwan-controller](https://github.com/cctomato03/sdwan-controller) | 控制面（Web + API + PKI/策略/审计/仓储） | `sdwan-linux-*.tar.gz`、`sdwan-controller` 镜像 |
+| [sdwan-agent](https://github.com/cctomato03/sdwan-agent) | 数据面（Agent + lighthouse/relay 角色 + 本地管理平台） | `sdwan-linux-*.tar.gz`（含 `node-install.sh`） |
 
 ```bash
-# 依赖：Go 1.26+、Node 20+、pnpm、Docker（可选，用于出镜像）
-bash scripts/build.sh --all            # 生成 dist/sdwan-linux-{amd64,arm64}.tar.gz + SHA256SUMS.txt
-bash scripts/build.sh --skip-web       # 复用已有 web/dist
-bash scripts/build.sh --arch arm64     # 只交叉编译 arm64 到 bin/
+# 1) 数据面
+git clone https://github.com/cctomato03/sdwan-agent
+cd sdwan-agent
+bash scripts/build.sh --all            # dist/sdwan-linux-{amd64,arm64}.tar.gz
+
+# 2) 控制面（建议与本仓库放在同一级目录，便于组合打包与协议校验）
+cd ..
+git clone https://github.com/cctomato03/sdwan-controller
+cd sdwan-controller
+bash scripts/check-protocol.sh ../sdwan-agent   # 协议副本一致性
+bash scripts/build.sh --all --skip-web          # 控制面发布包
+AGENT_REPO=../sdwan-agent bash scripts/build.sh --all   # 组合打包（附带 agent-install/）
 ```
 
-发布包包含：控制器/Nebula、`deploy/`（含 compose 与 .env.example）、
+依赖：Go 1.26+、Node 20+、pnpm、Docker（可选，用于出镜像）。
+
+控制面发布包包含：控制器/Nebula、`deploy/`（含 compose 与 .env.example）、
 `scripts/`（安装/健康检查/构建）、`docs/`、`VERSION.txt`。
 
 出镜像（可选，供离线部署）：

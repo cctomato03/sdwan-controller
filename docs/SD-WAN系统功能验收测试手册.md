@@ -121,13 +121,27 @@ docker compose -f deploy/docker-compose.yml down -v       # 停止并删除数�
 管理网 `10.77.0.0/24` 与业务网 `10.88.0.0/16` 完全分离，正好用于验证指标 39。
 控制器同时监听 `8443` 管理通道 mTLS，节点需能访问该端口（同一 Docker 网络内默认可达）。
 
-**第 1 步：构建二进制与镜像**
+**第 0 步：准备两个仓库**
+
+工程已拆为控制面与数据面两个仓库，测试床需要同时具备两者：
 
 ```bash
-bash testbed/build-artifacts.sh          # 控制器 / Agent / Nebula / 前端
+mkdir -p ~/sdwan && cd ~/sdwan
+git clone https://github.com/cctomato03/sdwan-controller
+git clone https://github.com/cctomato03/sdwan-agent
+```
+
+**第 1 步：构建二进制与镜像**（在 `sdwan-controller` 目录执行）
+
+```bash
+cd ~/sdwan/sdwan-controller
+bash testbed/build-artifacts.sh          # 控制器 + 从 ../sdwan-agent 构建 Agent/Nebula + 前端
 docker build -t sdwan-e2e:latest -f testbed/Dockerfile testbed
 ```
 
+> 数据面仓库默认取同级目录 `../sdwan-agent`；放在其他位置时用
+> `AGENT_REPO=/path/to/sdwan-agent bash testbed/build-artifacts.sh` 指定。
+>
 > 若机器没有 Node.js/pnpm，`build-artifacts.sh` 会跳过前端构建（只输出 API 服务），
 > 此时界面不可用，但第 3 章的命令类验收不受影响。安装 Node 20+ 后重跑即可。
 > 也可以设置 `SKIP_WEB=1` 显式跳过前端。
@@ -1370,8 +1384,10 @@ docker start sdwan-e2e-controller
 | 设备入库 | 设备库存 → 设备入库，填写设备唯一标识/SN/型号/仓库 | 状态“在库”；流水新增 inbound |
 | 设备出库 | 设备库存 → 行内“出库”，填写项目/客户 | 状态“已出库”；流水新增 outbound |
 | 唯一标识 | 用同一设备标识再次入库 | 提示“设备标识已存在” |
-| 设备本地 Web | 浏览器访问 `http://<设备IP>:8181`，输入 PIN | 显示设备标识、库存/型号/项目、节点状态、已下发网络 |
-| 现场配置 | 在本地页填写控制器地址 + 入网令牌，保存 | Agent 自动重启，管理端出现待审批节点 |
+| 设备本地 Web | 浏览器访问 `http://<设备IP>:8181/app/`，输入 PIN | 进入“设备概况”：显示设备标识、库存/型号/项目、节点状态、已下发网络 |
+| 本地平台页面 | 依次打开 连接控制面 / 本地设备 / 运行日志 / 关于 | 页面可切换；本地设备显示 OS/内核/网卡；运行日志有记录；关于显示版本 |
+| 修改设备 PIN | 关于 → 修改 PIN（原 PIN + 新 PIN） | 提示成功；退出后用新 PIN 可登录，旧 PIN 失败 |
+| 现场配置 | 在“连接控制面”填写控制器地址 + 入网令牌，保存 | Agent 自动重启，管理端出现待审批节点 |
 | 库存联动 | 审批通过后刷新库存/本地页 | 库存状态“已部署”、节点 ID 回填；本地页显示“运行中”和虚拟 IP |
 | 强制库存 | 开启 `SDWAN.INVENTORY_REQUIRED=true`，用未登记设备入网 | 入网被拒绝（70704）；出库后允许 |
 
@@ -1383,7 +1399,7 @@ docker start sdwan-e2e-controller
 
 ![图 3-5 设备库存](images/sdwan-20-inventory.png)
 
-![图 3-6 设备本地管理界面](images/sdwan-23-agent-web.png)
+![图 3-6 设备本地管理平台](images/sdwan-25-agent-console.png)
 
 ---
 
@@ -1415,14 +1431,22 @@ bash testbed/run-tests.sh
 cat testbed/results/summary.json
 ```
 
-**本次结果（最终构建 v1.0.1 / dbf2696，2026-12-14 重跑）**：
+**最新结果（双仓：sdwan-controller `2d310c9` + sdwan-agent `f4b16fc`，2026-12-15 重跑）**：
 
 ```
 total=81  pass=78  fail=0  skip=3
 ```
 
-> 结果留存：`docs/evidence/rt-summary-final-2026-12-14.json`（结构化）与
-> `docs/evidence/rt-run-final-2026-12-14.log`（完整输出）。
+> `run-tests.sh` 默认执行 13 组用例（75 条）；`rt-35-ha`（双活租约）与
+> `rt-36-controller-sync`（跨控制器同步）需要额外两个控制器容器，按脚本说明单独执行：
+>
+> ```bash
+> bash testbed/tests/rt-35-ha.sh
+> bash testbed/tests/rt-36-controller-sync.sh
+> ```
+>
+> 结果留存：`docs/evidence/rt-summary-split-2026-12-15.json`（结构化）与
+> `docs/evidence/rt-run-split-2026-12-15.log`（完整输出）。
 
 3 条 SKIP 的原因：
 

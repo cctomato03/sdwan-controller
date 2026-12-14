@@ -32,6 +32,6 @@ WORKDIR /app
 COPY artifacts/web-dist /app/web/dist
 ENV WEB_DIST_DIR=/app/web/dist
 
-# 节点安装包（Agent + Nebula + 安装脚本），make-agent-bundle.sh 从这里导出
+# 节点安装包（Agent + Nebula + 安装脚本），由 build-artifacts.sh 从数据面仓库导出
 RUN cp /opt/nebula/nebula /app/nebula
 COPY artifacts/agent-install /app/agent-install

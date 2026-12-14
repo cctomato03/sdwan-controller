@@ -682,3 +682,21 @@ Agent 无法复用用户 JWT，需要独立的“节点身份”。分两段凭�
   证据见 `docs/evidence/rt-summary-final-2026-12-14.json` 与 `rt-run-final-2026-12-14.log`。
 - 重建生产镜像 `sdwan-controller:1.0.1`（commit dbf2696）与发布包
   `dist/sdwan-linux-{amd64,arm64}.tar.gz`（含 `agent-install`），`sha256sum -c` 通过。
+
+## 十一、2026-12-15：控制面/数据面双仓拆分
+
+- **双仓**：控制面 `cctomato03/sdwan-controller`，数据面 `cctomato03/sdwan-agent`；
+  控制面不再编译/携带 Agent 二进制，数据面独立发布 `node-install.sh` 安装包。
+- **协议层**：`internal/protocol` 成为双方唯一 wire 契约（入网/心跳/配置/凭据/会话/数据记录、
+  `ProtocolVersion`、错误码）；两侧副本由 `scripts/check-protocol.sh` 校验，CI 检出对侧仓库后执行。
+- **数据面本地管理平台**：Vue 3 + Element Plus，`/app/` 路径；PIN 登录、设备概况（5s 自动刷新）、
+  连接控制面、本地设备（OS/内核/网卡）、运行日志（100–500 条内存缓冲）、关于/改 PIN；
+  后端新增 `/api/device`、`/api/logs`、`/api/version`、`/api/pin`。旧单页保留在 `/`。
+- **控制面构建**：`scripts/build.sh` 只出控制器 + Nebula；设置 `AGENT_REPO` 时组合
+  `agent-install/`。镜像只含控制器。
+- **测试床**：`testbed/build-artifacts.sh` 默认从同级 `../sdwan-agent` 构建 Agent/Nebula
+  （可用 `AGENT_REPO` 覆盖）；双仓组合回归 `total=81 pass=78 fail=0 skip=3`
+  （默认套件 75 条 + `rt-35-ha` 2 条 + `rt-36-controller-sync` 4 条），
+  证据见 `docs/evidence/rt-{summary,run}-split-2026-12-15.*`。
+- **文档**：部署文档附录 C 改为双仓构建流程；验收手册补充第 0 步克隆两仓与本地平台用例；
+  操作手册 4.14 更新为 `/app/` 平台截图（`sdwan-25-agent-console.png`、`sdwan-26-agent-login.png`）。
