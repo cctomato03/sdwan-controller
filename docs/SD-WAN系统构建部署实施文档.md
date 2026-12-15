@@ -275,8 +275,8 @@ bash scripts/healthcheck.sh --url http://127.0.0.1:8080 --mtls-port 8443
 
 ### 4.6 出厂预装与现场配置（设备本地 Web）
 
-> 设备本地管理界面属于数据面仓库（sdwan-agent）。新版界面地址为
-> `http://<设备IP>:8181/app/`（旧版单页仍保留在 `http://<设备IP>:8181/`）。
+> 设备本地管理界面属于数据面仓库（sdwan-agent），基于 Web Basic 脚手架。地址为
+> `http://<设备IP>:8181/`。
 
 设备出厂时已预装 `sdwan-agent + nebula`，安装脚本会生成：
 
@@ -289,7 +289,7 @@ bash scripts/healthcheck.sh --url http://127.0.0.1:8080 --mtls-port 8443
 
 设备到项目现场后：
 
-1. 设备接入现场网络，浏览器访问 `http://<设备IP>:8181/app/`；
+1. 设备接入现场网络，浏览器访问 `http://<设备IP>:8181/`；
 2. 输入 PIN（安装时打印，或查看 `/etc/sdwan/web-pin`）；
 3. 填写控制器地址和入网令牌，点“保存并重新连接”；
 4. Agent 自动重启、报到；管理员在管理端审批后自动下发配置；

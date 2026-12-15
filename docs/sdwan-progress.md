@@ -700,3 +700,20 @@ Agent 无法复用用户 JWT，需要独立的“节点身份”。分两段凭�
   证据见 `docs/evidence/rt-{summary,run}-split-2026-12-15.*`。
 - **文档**：部署文档附录 C 改为双仓构建流程；验收手册补充第 0 步克隆两仓与本地平台用例；
   操作手册 4.14 更新为 `/app/` 平台截图（`sdwan-25-agent-console.png`、`sdwan-26-agent-login.png`）。
+
+
+## 十二、2026-12-15：工作区整理与 Agent 基于 Web Basic 脚手架重构
+
+- **工作区**：原 sdwan 单仓归档后删除，当前工作区改为 `sdwan-controller/` 与 `sdwan-agent/` 两目录管理。
+- **Agent 本地管理平台**：基于 `web-basic`（Vue 3 + Web Admin Pro）脚手架重构：
+  - 前端使用脚手架布局/主题/动态路由/后端菜单驱动，页面迁为 `agent/overview|connection|device|logs|about`；
+    登录页改为设备 PIN 单输入；
+  - 后端改用 Gin，按脚手架约定提供 `/api/v1/auth/*`（登录/刷新/登出/userinfo/routes）、
+    `/api/v1/public/*` 与 `/api/v1/agent/*`；认证为 PIN + JWT（access 12h / refresh 7d），
+    密钥持久化 `<state_dir>/web-jwt.key`，PIN 错误 5 次锁定 1 分钟；
+  - 不再依赖 MySQL/Redis，设备侧保持单二进制；
+  - 应用状态字段修正：记录实际已应用版本（appliedVersion），避免把旧版本误判为未拉取；
+  - 三节点测试床实测：本地平台可 PIN 登录，设备概况显示运行中/online/虚拟 IP/已应用 v2，
+    连通性回归 rt-01 全 PASS。
+- 发布与 CI：数据面 CI/Release 增加前端构建；发布包补 VERSION.txt 与 nebula 构建期依赖；
+  本地平台地址由 `/app/` 调整为根路径 `/`，文档与截图同步。
