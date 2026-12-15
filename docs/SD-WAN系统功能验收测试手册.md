@@ -1431,7 +1431,7 @@ bash testbed/run-tests.sh
 cat testbed/results/summary.json
 ```
 
-**最新结果（双仓：sdwan-controller `2d310c9` + sdwan-agent `f4b16fc`，2026-12-15 重跑）**：
+**最新结果（双仓 + Agent 本地平台 Web Basic 脚手架版，2026-12-15 重跑）**：
 
 ```
 total=81  pass=78  fail=0  skip=3
@@ -1445,8 +1445,8 @@ total=81  pass=78  fail=0  skip=3
 > bash testbed/tests/rt-36-controller-sync.sh
 > ```
 >
-> 结果留存：`docs/evidence/rt-summary-split-2026-12-15.json`（结构化）与
-> `docs/evidence/rt-run-split-2026-12-15.log`（完整输出）。
+> 结果留存：`docs/evidence/rt-summary-scaffold-2026-12-15.json`（结构化）与
+> `docs/evidence/rt-run-scaffold-2026-12-15.log`（完整输出）。
 
 3 条 SKIP 的原因：
 
