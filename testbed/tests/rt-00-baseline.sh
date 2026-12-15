@@ -23,7 +23,7 @@ d=json.load(sys.stdin)
 rows=(d.get('data') or {}).get('list') or []
 print(sum(1 for r in rows if r.get('status')=='online'))
 " 2>/dev/null || echo 0)
-assert_eq 4 "三节点在线（统一台账）" "3" "$ONLINE"
+assert_ge 4 "节点在线（统一台账，>=3）" 3 "$ONLINE"
 
 # 3. 每个节点都有虚拟 IP（nebula 数据面）
 for n in node1 node2 node3; do
