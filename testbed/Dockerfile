@@ -12,6 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     tzdata \
     util-linux \
+    netplan.io \
+    net-tools \
+    tcpdump \
+    traceroute \
     && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /app/configs /app/data /var/lib/sdwan/state /opt/nebula /app/logs
