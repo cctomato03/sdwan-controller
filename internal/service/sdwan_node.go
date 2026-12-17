@@ -628,9 +628,31 @@ func (s *Service) SubmitSDWANEnrollment(ctx context.Context, req *SDWANEnrollmen
 	var result *SDWANEnrollmentResult
 	err = s.Repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var node entity.SDWANNode
-		nodeErr := tx.Where("tenant_id = ? AND sn = ?", tenantID, sn).Take(&node).Error
+		// 包含软删除记录：节点被吊销/删除后仍占用 SN 唯一索引，重新入网必须
+		// 复用并恢复该记录，否则会报「序列号已存在」而无法重新注册。
+		nodeErr := tx.Unscoped().Where("tenant_id = ? AND sn = ?", tenantID, sn).Take(&node).Error
 		switch {
 		case nodeErr == nil:
+			if node.Deleted != 0 {
+				// 恢复软删除记录：清空删除时间并回到待审批（保留原 ID 与设备标识）。
+				if err := tx.Unscoped().Model(&entity.SDWANNode{}).
+					Where("id = ? AND tenant_id = ?", node.ID, tenantID).
+					Updates(map[string]any{
+						"deleted":     0,
+						"status":      "pending",
+						"cert_serial": "",
+						"update_time": now,
+					}).Error; err != nil {
+					return errs.ErrDB.WithErr(err)
+				}
+				node.Deleted = 0
+				node.Status = "pending"
+				node.CertSerial = ""
+				// 吊销时可能仍有 ready 入网记录与残留绑定，一并清理后再走审批。
+				if err := s.resetSDWANNodeForReenroll(ctx, tx, tenantID, node.ID, now); err != nil {
+					return err
+				}
+			}
 			// 复用已有设备；阻断设备不允许重新入网。
 			if node.Status == "blocked" {
 				return errs.ErrNodeBlocked
@@ -660,6 +682,18 @@ func (s *Service) SubmitSDWANEnrollment(ctx context.Context, req *SDWANEnrollmen
 			updates := sdwanEnrollmentNodeUpdates(req, now)
 			if deviceID != "" {
 				updates["device_id"] = deviceID
+			}
+			// 重新入网（设备回滚到未注册后再次注册）：
+			// 已在线/离线的节点必须回到「待审批」，否则审批只接受 pending，
+			// 会出现「节点显示在线但拿不到新凭据」的死锁。同时吊销旧 Agent 令牌
+			// 与旧绑定关系，避免旧凭据继续可用。
+			switch node.Status {
+			case "online", "offline":
+				updates["status"] = "pending"
+				updates["cert_serial"] = ""
+				if err := s.resetSDWANNodeForReenroll(ctx, tx, tenantID, node.ID, now); err != nil {
+					return err
+				}
 			}
 			if len(updates) > 0 {
 				if err := tx.Model(&entity.SDWANNode{}).
@@ -1242,6 +1276,84 @@ func (s *Service) RevokeSDWANNode(ctx context.Context, nodeID uint64, p *princip
 		}
 		return nil
 	})
+}
+
+// resetSDWANNodeForReenroll 把已入网节点重置为可重新审批的状态。
+//
+// 触发场景：设备在本地平台「回滚到未注册」后重新注册并提交入网。此时控制面
+// 仍保留同一 SN 的旧节点记录（online/offline），若不清理：
+//   - 审批只接受 pending，节点永远无法重新审批 → 卡在“入网尚未就绪”；
+//   - 旧证书、旧 Agent 令牌、旧虚拟 IP 绑定继续有效，存在越权风险。
+//
+// 处理内容：撤销旧证书（含数据面证书）、释放虚拟 IP、把网络绑定标记为 left、
+// 吊销全部 active Agent 令牌，并清空入网记录中的领取标记。调用方负责把节点
+// 状态改回 pending。
+func (s *Service) resetSDWANNodeForReenroll(ctx context.Context, tx *gorm.DB, tenantID, nodeID uint64, now time.Time) error {
+	keyring := s.PKIKeyring
+	if keyring == nil {
+		return sdwanRuntimeErr("PKI 密钥环")
+	}
+
+	var serials []string
+	if err := tx.WithContext(ctx).Model(&entity.SDWANCert{}).
+		Where("tenant_id = ? AND node_id = ? AND status = ?", tenantID, nodeID, "issued").
+		Pluck("serial", &serials).Error; err != nil {
+		return errs.ErrDB.WithErr(err)
+	}
+	pkiSvc := pki.New(tx, keyring)
+	for _, serial := range serials {
+		if err := pkiSvc.Revoke(ctx, tenantID, serial, "设备重新注册入网"); err != nil {
+			return err
+		}
+	}
+
+	// 释放虚拟 IP（绑定与分配可能覆盖不同网络）。
+	var allocNetworks []uint64
+	if err := tx.WithContext(ctx).Model(&entity.SDWANIPAllocation{}).
+		Where("tenant_id = ? AND node_id = ?", tenantID, nodeID).
+		Pluck("network_id", &allocNetworks).Error; err != nil {
+		return errs.ErrDB.WithErr(err)
+	}
+	if s.IPAM == nil {
+		return sdwanRuntimeErr("IPAM")
+	}
+	ipamTx := s.IPAM.WithTx(tx)
+	for _, networkID := range allocNetworks {
+		if err := ipamTx.ReleaseByNode(ctx, networkID, nodeID); err != nil {
+			return err
+		}
+	}
+
+	if err := tx.WithContext(ctx).Model(&entity.SDWANNodeNetwork{}).
+		Where("tenant_id = ? AND node_id = ? AND status <> ?", tenantID, nodeID, "left").
+		Updates(map[string]any{
+			"status":         "left",
+			"config_version": gorm.Expr("config_version + 1"),
+			"update_time":    now,
+		}).Error; err != nil {
+		return errs.ErrDB.WithErr(err)
+	}
+
+	if err := tx.WithContext(ctx).Model(&entity.SDWANNodeToken{}).
+		Where("tenant_id = ? AND node_id = ? AND status = ?", tenantID, nodeID, "active").
+		Updates(map[string]any{
+			"status":      "revoked",
+			"revoked_at":  now,
+			"update_time": now,
+		}).Error; err != nil {
+		return errs.ErrDB.WithErr(err)
+	}
+
+	// 历史入网记录标记为失效，避免旧记录被当作 ready 再次领取。
+	if err := tx.WithContext(ctx).Model(&entity.SDWANEnrollment{}).
+		Where("tenant_id = ? AND node_id = ? AND stage = ?", tenantID, nodeID, "ready").
+		Updates(map[string]any{
+			"stage":       "failed",
+			"update_time": now,
+		}).Error; err != nil {
+		return errs.ErrDB.WithErr(err)
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
