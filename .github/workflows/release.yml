@@ -35,7 +35,7 @@ env:
   #     IMAGE_NAME: docker.io/cctomato03/sdwan-controller
   # 仓库地址由第一段自动识别；用户名/密码取 Secrets REGISTRY_USERNAME / REGISTRY_PASSWORD。
   # ===========================================================================
-  IMAGE_NAME: ''
+  IMAGE_NAME: 'registry.dev.showye.tech/project/sdwan/sdwan-controller'
 
 jobs:
   # ---------------------------------------------------------------------------
