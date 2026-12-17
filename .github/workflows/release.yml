@@ -27,6 +27,8 @@ on:
 
 permissions:
   contents: write
+  # 推送镜像到 GitHub Container Registry（ghcr.io）时需要；推送其它私有仓库不影响
+  packages: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -34,6 +36,21 @@ concurrency:
 
 env:
   GO_VERSION: '1.26'
+  # ===========================================================================
+  # Docker 镜像推送配置（发布流程最后一步）
+  #
+  # IMAGE_NAME：镜像完整地址（仓库/命名空间/镜像名），留空则跳过镜像构建与推送。
+  #   填写示例（按实际仓库修改）：
+  #     IMAGE_NAME: registry.example.com/sdwan/sdwan-controller
+  #     IMAGE_NAME: ghcr.io/cctomato03/sdwan-controller
+  #     IMAGE_NAME: docker.io/cctomato03/sdwan-controller
+  #
+  # 远程仓库用户名/密码使用仓库 Secrets（Settings → Secrets and variables → Actions）：
+  #   REGISTRY_USERNAME：仓库用户名
+  #   REGISTRY_PASSWORD：仓库密码 / 访问令牌（Token）
+  # 仓库地址（host）由 IMAGE_NAME 的第一段自动识别，无需单独配置。
+  # ===========================================================================
+  IMAGE_NAME: ''
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -46,6 +63,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      image_name: ${{ steps.image.outputs.image_name }}
     steps:
       - name: 检出代码（需完整 tag 历史）
         uses: actions/checkout@v4
@@ -92,6 +110,15 @@ jobs:
           echo "tag=v${VERSION}"   >> "$GITHUB_OUTPUT"
           echo "prerelease=false"  >> "$GITHUB_OUTPUT"
           echo "本次发布版本: v${VERSION}"
+
+      - name: 读取镜像地址
+        id: image
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+        run: |
+          # 镜像地址为空时，docker 推送 job 会被跳过（job 级 if 不能直接读 env，故在此导出为 output）
+          echo "image_name=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------
   # 2. 构建：前端产物 → 后端（go:embed）→ 交叉编译 Ubuntu 两个架构 + 打包
@@ -277,3 +304,83 @@ jobs:
           prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           generate_release_notes: false
           fail_on_unmatched_files: true
+
+  # ---------------------------------------------------------------------------
+  # 4. 打包并推送 Docker 镜像（可选）
+  #
+  # 仅当 workflow 顶部的 IMAGE_NAME 非空时执行；未配置时本 job 直接跳过，
+  # 不影响前面版本计算、构建与 Release 发布。
+  # 支持 amd64 + arm64 多架构镜像（与产品支持的平台一致）。
+  # ---------------------------------------------------------------------------
+  docker:
+    name: 构建并推送镜像
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    if: ${{ needs.prepare.outputs.image_name != '' }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 解析镜像地址与仓库
+        id: image
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ needs.prepare.outputs.image_name }}
+        run: |
+          set -euo pipefail
+          name="${IMAGE_NAME#http://}"; name="${name#https://}"; name="${name%/}"
+          first="${name%%/*}"
+          # 第一段含 '.' ':' 或等于 localhost 时视为仓库地址，否则默认 Docker Hub
+          if [[ "$first" == *"."* || "$first" == *":"* || "$first" == "localhost" ]]; then
+            registry="$first"
+          else
+            registry="docker.io"
+          fi
+          echo "registry=$registry" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "镜像：$name  仓库：$registry"
+
+      - name: 设置 QEMU（多架构）
+        uses: docker/setup-qemu-action@v3
+
+      - name: 设置 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录远程仓库
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ steps.image.outputs.registry }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: 生成镜像标签与元数据
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.version }}
+            type=raw,value=v${{ needs.prepare.outputs.version }}
+            type=raw,value=latest
+
+      - name: 构建并推送镜像（amd64 + arm64）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_TIME=${{ github.event.head_commit.timestamp || '' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 输出镜像信息
+        shell: bash
+        run: |
+          echo "已推送镜像，标签："
+          echo "${{ steps.meta.outputs.tags }}"
