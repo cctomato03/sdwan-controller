@@ -50,7 +50,7 @@ env:
   #   REGISTRY_PASSWORD：仓库密码 / 访问令牌（Token）
   # 仓库地址（host）由 IMAGE_NAME 的第一段自动识别，无需单独配置。
   # ===========================================================================
-  IMAGE_NAME: ''
+  IMAGE_NAME: 'registry.dev.showye.tech/project/sdwan/sdwan-controller:latest'
 
 jobs:
   # ---------------------------------------------------------------------------
