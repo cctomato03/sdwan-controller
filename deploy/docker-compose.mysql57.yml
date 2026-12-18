@@ -26,7 +26,10 @@ services:
       APP__APP__ENV: prod
       APP__APP__MODE: release
       APP__APP__PORT: "8080"
-      # 数据库：MySQL 5.7 容器；clientFoundRows=true 不可省略（影响行数语义）
+      # 数据库：MySQL 5.7 容器。
+      # 注意：configs/config.yaml 默认 driver 为 sqlite，必须显式覆盖为 mysql，否则仍会用 sqlite。
+      APP__MYSQL__DRIVER: mysql
+      # clientFoundRows=true 不可省略（影响行数语义）
       APP__MYSQL__DSN: "root:root123@tcp(mysql57:3306)/web_basic?charset=utf8mb4&parseTime=True&loc=Local&timeout=10s&clientFoundRows=true"
       # Redis
       APP__REDIS__ADDR: "redis:6379"
