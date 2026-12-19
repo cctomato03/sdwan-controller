@@ -41,7 +41,7 @@ for n in node1 node2 node3; do
 done
 
 # 5. nebula 实例目录结构（独立 CA/证书/密钥）
-if docker exec "$CTL_CID" sh -c 'test -f /var/lib/sdwan/1/*/*/ca.crt' 2>/dev/null; then
+if docker exec "$CTL_CID" sh -c "test -f ${AGENT_HOME}/data/1/*/*/ca.crt" 2>/dev/null; then
   rt_pass 41 "控制面节点实例目录含独立 CA"
 else
   rt_skip 41 "控制面节点实例目录含独立 CA" "控制器不托管数据面实例"
@@ -49,7 +49,7 @@ fi
 
 # 6. 隧道 hostmap（nebula 已与对端建立隧道）
 for n in node1 node2; do
-  peers=$(docker exec "sdwan-e2e-$n" sh -c 'ls /var/lib/sdwan 2>/dev/null' 2>/dev/null | head -3 || true)
+  peers=$(docker exec "sdwan-e2e-$n" sh -c 'ls /opt/sdwan 2>/dev/null' 2>/dev/null | head -3 || true)
   rt_skip 9 "nebula 隧道 peer 探测（$n）" "见 rt-01 连通性用例"
 done
 

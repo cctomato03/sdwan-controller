@@ -20,6 +20,9 @@ NODE1_IP="${NODE1_IP:-10.77.0.11}"
 NODE2_IP="${NODE2_IP:-10.77.0.12}"
 NODE3_IP="${NODE3_IP:-10.77.0.13}"
 ADMIN_PASS="Admin@123456"
+# 节点 Agent 程序目录（单目录布局，程序/配置/数据/状态都在此目录下）。
+# 默认 /opt/sdwan；如测试床用了别的目录可通过 AGENT_HOME 覆盖。
+AGENT_HOME="${AGENT_HOME:-/opt/sdwan}"
 
 # 当前测试脚本名（用于结果前缀）
 RT_SCRIPT="${RT_SCRIPT:-$(basename "$0" .sh)}"

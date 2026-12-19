@@ -7,11 +7,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 echo "=== RT-23 握手与转发时延（指标 23）==="
 
 # 方法一：从 nebula 日志提取握手 durationNs（min/avg/max < 50ms）
-DUR_NS=$(docker exec sdwan-e2e-node2 sh -c '
-  for f in /var/lib/sdwan/1/*/*/nebula.log; do
-    grep -oE "durationNs=[0-9]+" "$f" 2>/dev/null
+DUR_NS=$(docker exec sdwan-e2e-node2 sh -c "
+  for f in ${AGENT_HOME}/data/1/*/*/nebula.log; do
+    grep -oE 'durationNs=[0-9]+' \"\$f\" 2>/dev/null
   done
-' 2>/dev/null | grep -oE '[0-9]+' | head -10)
+" 2>/dev/null | grep -oE '[0-9]+' | head -10)
 
 if [ -n "$DUR_NS" ]; then
   echo "$DUR_NS" | python3 -c '

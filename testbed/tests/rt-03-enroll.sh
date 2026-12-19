@@ -37,8 +37,8 @@ T0=$(date +%s.%N)
 docker run -d --name sdwan-e2e-rt03node --network "$NET_CID" --ip 10.77.0.21 \
   --hostname rt03node --cap-add NET_ADMIN --device /dev/net/tun:/dev/net/tun \
   -e APP__SDWAN__AGENT__CONTROLLER_URL=http://controller:8090 \
-  -e APP__SDWAN__AGENT__DATA_DIR=/var/lib/sdwan \
-  -e APP__SDWAN__AGENT__STATE_DIR=/var/lib/sdwan/state \
+  -e APP__SDWAN__AGENT__DATA_DIR=/opt/sdwan \
+  -e APP__SDWAN__AGENT__STATE_DIR=/opt/sdwan/state \
   -e APP__SDWAN__AGENT__NEBULA_BIN=/opt/nebula/nebula \
   -e APP__SDWAN__AGENT__MANAGE_NEBULA=true \
   -e APP__SDWAN__AGENT__HEARTBEAT_INTERVAL=2s \

@@ -29,7 +29,7 @@ fi
 
 # 不泄露：Agent 日志中不出现明文 token（检查最近 30 行日志）
 LOG=$(docker logs --tail 30 sdwan-e2e-node2 2>&1)
-AGENT_TOKEN=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;d=json.load(open(\"/var/lib/sdwan/state/state.json\"));print(d.get(\"agentToken\",\"\"))"' 2>/dev/null || echo "")
+AGENT_TOKEN=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;d=json.load(open(\"/opt/sdwan/state/state.json\"));print(d.get(\"agentToken\",\"\"))"' 2>/dev/null || echo "")
 if [ -n "$AGENT_TOKEN" ] && printf '%s' "$LOG" | grep -q "$AGENT_TOKEN"; then
   rt_fail 43 "引导不可达时 Agent 日志不泄露 token"
 else

@@ -19,8 +19,8 @@ else
 fi
 
 # #44: 创建会话（通过 agent token 主体）
-AGENT_TOKEN=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;print(json.load(open(\"/var/lib/sdwan/state/state.json\")).get(\"agentToken\",\"\"))"' 2>/dev/null || echo "")
-NODE2_ID=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;print(json.load(open(\"/var/lib/sdwan/state/state.json\")).get(\"nodeId\",\"\"))"' 2>/dev/null || echo "")
+AGENT_TOKEN=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;print(json.load(open(\"/opt/sdwan/state/state.json\")).get(\"agentToken\",\"\"))"' 2>/dev/null || echo "")
+NODE2_ID=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;print(json.load(open(\"/opt/sdwan/state/state.json\")).get(\"nodeId\",\"\"))"' 2>/dev/null || echo "")
 
 if [ -n "${AGENT_TOKEN:-}" ]; then
   # 创建会话
