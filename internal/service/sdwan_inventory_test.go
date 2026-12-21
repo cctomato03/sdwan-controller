@@ -38,19 +38,35 @@ func TestSDWANInventoryLifecycle(t *testing.T) {
 	}, p); err == nil {
 		t.Fatal("重复设备标识应被拒绝")
 	}
-	// 预留必须有项目
+	// 预留必须选择项目档案
 	if _, err := svc.ChangeSDWANInventoryStatus(ctx, device.ID, &SDWANInventoryActionReq{Action: "reserve"}, p); err == nil {
-		t.Fatal("预留空项目应被拒绝")
+		t.Fatal("预留未选项目应被拒绝")
+	}
+	// 项目不存在时应提示先创建
+	if _, err := svc.ChangeSDWANInventoryStatus(ctx, device.ID, &SDWANInventoryActionReq{
+		Action: "reserve", Project: "不存在的项目",
+	}, p); err == nil {
+		t.Fatal("未登记项目名应被拒绝")
+	}
+	proj, err := svc.CreateSDWANProject(ctx, &SDWANProjectReq{
+		Code: "p1", Name: "P1", Customer: "C1", Owner: "张三",
+	}, p)
+	if err != nil {
+		t.Fatalf("创建项目失败: %v", err)
 	}
 	if _, err := svc.ChangeSDWANInventoryStatus(ctx, device.ID, &SDWANInventoryActionReq{
-		Action: "reserve", Project: "P1", Customer: "C1",
+		Action: "reserve", ProjectID: proj.ID,
 	}, p); err != nil {
 		t.Fatalf("预留失败: %v", err)
 	}
-	if _, err := svc.ChangeSDWANInventoryStatus(ctx, device.ID, &SDWANInventoryActionReq{
-		Action: "outbound", Project: "P1", Customer: "C1",
-	}, p); err != nil {
+	out, err := svc.ChangeSDWANInventoryStatus(ctx, device.ID, &SDWANInventoryActionReq{
+		Action: "outbound", ProjectID: proj.ID, Customer: "C1",
+	}, p)
+	if err != nil {
 		t.Fatalf("出库失败: %v", err)
+	}
+	if out.Status != "shipped" || out.Project != "P1" || out.ProjectID != proj.ID {
+		t.Fatalf("出库后项目归属不正确: %+v", out)
 	}
 	// 出库后入网对账：应置为 deployed
 	if err := svc.BindSDWANInventoryOnEnroll(ctx, db, 1, "dev-0001-aaaa-bbbb", "SN-INV-1", 99); err != nil {
@@ -117,7 +133,11 @@ func TestSDWANInventoryRequiredEnrollment(t *testing.T) {
 	if err := svc.BindSDWANInventoryOnEnroll(ctx, db, 1, "stock-device-1", "SN-STOCK", 1); err == nil {
 		t.Fatal("未出库设备应被拒绝入网")
 	}
-	if _, err := svc.ChangeSDWANInventoryStatus(ctx, dev.ID, &SDWANInventoryActionReq{Action: "outbound", Project: "P"}, p); err != nil {
+	proj, err := svc.CreateSDWANProject(ctx, &SDWANProjectReq{Code: "p", Name: "P"}, p)
+	if err != nil {
+		t.Fatalf("创建项目失败: %v", err)
+	}
+	if _, err := svc.ChangeSDWANInventoryStatus(ctx, dev.ID, &SDWANInventoryActionReq{Action: "outbound", ProjectID: proj.ID}, p); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.BindSDWANInventoryOnEnroll(ctx, db, 1, "stock-device-1", "SN-STOCK", 1); err != nil {

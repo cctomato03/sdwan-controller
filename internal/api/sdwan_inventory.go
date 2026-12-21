@@ -2,6 +2,7 @@ package api
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -238,4 +239,64 @@ func (h *Handler) ListSDWANStockMovements(c *gin.Context) {
 		pageSize = 20
 	}
 	response.Page(c, rows, total, page, pageSize)
+}
+
+// ---------------- 项目档案 ----------------
+
+// ListSDWANProjects 项目列表（支持 keyword/status/enabled，含设备统计）。
+func (h *Handler) ListSDWANProjects(c *gin.Context) {
+	var status *int
+	if v := strings.TrimSpace(c.Query("status")); v != "" && v != "all" {
+		if n, err := strconv.Atoi(v); err == nil {
+			status = &n
+		}
+	}
+	onlyEnabled := c.Query("enabled") == "true"
+	rows, err := h.Svc.ListSDWANProjects(c.Request.Context(), principal.Must(c), c.Query("keyword"), status, onlyEnabled)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OkData(c, rows)
+}
+
+func (h *Handler) CreateSDWANProject(c *gin.Context) {
+	var req service.SDWANProjectReq
+	if !bindJSON(c, &req) {
+		return
+	}
+	row, err := h.Svc.CreateSDWANProject(c.Request.Context(), &req, principal.Must(c))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OkData(c, row)
+}
+
+func (h *Handler) UpdateSDWANProject(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var req service.SDWANProjectReq
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.Svc.UpdateSDWANProject(c.Request.Context(), id, &req, principal.Must(c)); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.Ok(c)
+}
+
+func (h *Handler) DeleteSDWANProject(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	if err := h.Svc.DeleteSDWANProject(c.Request.Context(), id, principal.Must(c)); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.Ok(c)
 }

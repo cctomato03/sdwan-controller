@@ -1311,6 +1311,52 @@ export interface SdwanWarehouse {
   status?: number
 }
 
+export interface SdwanProject {
+  id: string
+  code: string
+  name: string
+  customer?: string
+  owner?: string
+  contact?: string
+  phone?: string
+  location?: string
+  description?: string
+  status?: number
+  startedAt?: string | null
+  endedAt?: string | null
+  remark?: string
+  stat?: {
+    total: number
+    inStock: number
+    reserved: number
+    shipped: number
+    deployed: number
+    returned: number
+    scrapped: number
+  }
+}
+
+export function fetchSdwanProjects(params?: Record<string, any>) {
+  return request.get<SdwanProject[]>({ url: '/api/v1/sdwan/projects', params })
+}
+export function createSdwanProject(data: Partial<SdwanProject>) {
+  return request.post<SdwanProject>({
+    url: '/api/v1/sdwan/projects',
+    data,
+    successMessage: '项目已创建'
+  })
+}
+export function updateSdwanProject(id: string, data: Partial<SdwanProject>) {
+  return request.put<void>({
+    url: `/api/v1/sdwan/projects/${id}`,
+    data,
+    successMessage: '项目已保存'
+  })
+}
+export function deleteSdwanProject(id: string) {
+  return request.del<void>({ url: `/api/v1/sdwan/projects/${id}`, successMessage: '项目已删除' })
+}
+
 export function fetchSdwanWarehouses(params?: Record<string, any>) {
   return request.get<SdwanWarehouse[]>({ url: '/api/v1/sdwan/inventory/warehouses', params })
 }
@@ -1342,6 +1388,7 @@ export interface SdwanInventoryDevice {
   warehouseCode?: string
   status: string
   project?: string
+  projectId?: string
   customer?: string
   batchNo?: string
   purchaseAt?: string | null
@@ -1360,6 +1407,7 @@ export interface SdwanInventoryDevicePayload {
   modelId: string
   warehouseId: string
   project?: string
+  projectId?: string
   customer?: string
   batchNo?: string
   purchaseAt?: string | null
@@ -1372,6 +1420,9 @@ export interface SdwanInventoryDevicePayload {
 export interface SdwanInventoryActionPayload {
   action: string
   warehouseId?: string
+  /** 目标项目 ID（出库/预留必填，来自「项目档案」下拉） */
+  projectId?: string
+  /** 项目名称（兼容旧调用；传 projectId 时以 ID 为准） */
   project?: string
   customer?: string
   reason?: string

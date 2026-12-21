@@ -50,6 +50,7 @@ type SDWANInventoryDevice struct {
 	WarehouseCode string     `gorm:"column:warehouse_code;size:64" json:"warehouseCode"`
 	Status        string     `gorm:"column:status;size:24;index" json:"status"` // in_stock|reserved|shipped|deployed|returned|scrapped
 	Project       string     `gorm:"column:project;size:128;index" json:"project"`
+	ProjectID     uint64     `gorm:"column:project_id;index" json:"projectId,string"`
 	Customer      string     `gorm:"column:customer;size:128" json:"customer"`
 	BatchNo       string     `gorm:"column:batch_no;size:64;index" json:"batchNo"`
 	PurchaseAt    *time.Time `gorm:"column:purchase_at" json:"purchaseAt"`
@@ -74,9 +75,32 @@ type SDWANStockMovement struct {
 	FromWarehouse uint64    `gorm:"column:from_warehouse_id" json:"fromWarehouseId,string"`
 	ToWarehouse   uint64    `gorm:"column:to_warehouse_id" json:"toWarehouseId,string"`
 	Project       string    `gorm:"column:project;size:128" json:"project"`
+	ProjectID     uint64    `gorm:"column:project_id;index" json:"projectId,string"`
 	Operator      string    `gorm:"column:operator;size:64" json:"operator"`
 	Reason        string    `gorm:"column:reason;size:255" json:"reason"`
 	OccurredAt    time.Time `gorm:"column:occurred_at;index" json:"occurredAt"`
 }
 
 func (SDWANStockMovement) TableName() string { return "sdwan_stock_movement" }
+
+// SDWANProject 项目档案：设备出库/预留时归属的项目，用于按项目统计与追溯。
+//
+// 库存设备的 Project 字段保存项目名称（便于历史数据兼容与流水留痕），
+// ProjectID 指向本表，便于改名后按 ID 关联。
+type SDWANProject struct {
+	Base
+	TenantID    uint64     `gorm:"column:tenant_id;index" json:"tenantId,string"`
+	Code        string     `gorm:"column:code;size:64;index" json:"code"`
+	Name        string     `gorm:"column:name;size:128;index" json:"name"`
+	Customer    string     `gorm:"column:customer;size:128" json:"customer"`
+	Owner       string     `gorm:"column:owner;size:64" json:"owner"`
+	Contact     string     `gorm:"column:contact;size:128" json:"contact"`
+	Phone       string     `gorm:"column:phone;size:32" json:"phone"`
+	Location    string     `gorm:"column:location;size:255" json:"location"`
+	Description string     `gorm:"column:description;size:512" json:"description"`
+	Status      int        `gorm:"column:status" json:"status"` // 1 启用 | 0 停用
+	StartedAt   *time.Time `gorm:"column:started_at" json:"startedAt"`
+	EndedAt     *time.Time `gorm:"column:ended_at" json:"endedAt"`
+}
+
+func (SDWANProject) TableName() string { return "sdwan_project" }

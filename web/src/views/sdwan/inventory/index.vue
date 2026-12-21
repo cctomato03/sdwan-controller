@@ -65,7 +65,13 @@
               </ElSelect>
             </ElFormItem>
           </ElCol>
-          <ElCol :span="12"><ElFormItem label="项目"><ElInput v-model.trim="form.project" placeholder="出库目标项目（可后填）" /></ElFormItem></ElCol>
+          <ElCol :span="12">
+            <ElFormItem label="所属项目">
+              <ElSelect v-model="form.projectId" clearable filterable placeholder="可选：入库即归属项目" class="w-full" @change="onFormProjectChange">
+                <ElOption v-for="pr in projects" :key="pr.id" :label="`${pr.name}（${pr.code}）`" :value="pr.id" />
+              </ElSelect>
+            </ElFormItem>
+          </ElCol>
           <ElCol :span="12"><ElFormItem label="客户"><ElInput v-model.trim="form.customer" /></ElFormItem></ElCol>
           <ElCol :span="12"><ElFormItem label="批次号"><ElInput v-model.trim="form.batchNo" /></ElFormItem></ElCol>
           <ElCol :span="12"><ElFormItem label="固件版本"><ElInput v-model.trim="form.firmware" /></ElFormItem></ElCol>
@@ -90,7 +96,16 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem v-if="actionType === 'outbound' || actionType === 'reserve'" label="项目" required>
-          <ElInput v-model.trim="actionForm.project" placeholder="出库/预留到哪个项目" />
+          <ElSelect
+            v-model="actionForm.projectId"
+            filterable
+            placeholder="选择出库/预留的目标项目"
+            class="w-full"
+            @change="onActionProjectChange"
+          >
+            <ElOption v-for="pr in enabledProjects" :key="pr.id" :label="`${pr.name}（${pr.code}）`" :value="pr.id" />
+          </ElSelect>
+          <div class="mt-1 text-xs text-gray-400">项目在「SDWAN → 项目档案」维护，未创建项目时请先新增</div>
         </ElFormItem>
         <ElFormItem v-if="actionType === 'outbound' || actionType === 'reserve'" label="客户">
           <ElInput v-model.trim="actionForm.customer" />
@@ -117,9 +132,11 @@
     changeSdwanInventoryStatus,
     fetchSdwanDeviceModels,
     fetchSdwanWarehouses,
+    fetchSdwanProjects,
     type SdwanInventoryDevice,
     type SdwanDeviceModel,
-    type SdwanWarehouse
+    type SdwanWarehouse,
+    type SdwanProject
   } from '@/api/sdwan'
 
   const statusMap: Record<string, string> = {
@@ -138,6 +155,8 @@
 
   const models = ref<SdwanDeviceModel[]>([])
   const warehouses = ref<SdwanWarehouse[]>([])
+  const projects = ref<SdwanProject[]>([])
+  const enabledProjects = ref<SdwanProject[]>([])
   const query = reactive<{ keyword: string; status: string | undefined; modelId: string | undefined; warehouseId: string | undefined }>({
     keyword: '', status: undefined, modelId: undefined, warehouseId: undefined
   })
@@ -201,7 +220,7 @@
   const editingId = ref('')
   const formRef = ref<FormInstance>()
   const form = reactive({
-    deviceId: '', sn: '', modelId: '', warehouseId: '', project: '', customer: '', batchNo: '',
+    deviceId: '', sn: '', modelId: '', warehouseId: '', project: '', projectId: '', customer: '', batchNo: '',
     firmware: '', purchaseAt: null as string | null, warrantyUntil: null as string | null, remarkInfo: ''
   })
   const rules: FormRules = {
@@ -213,11 +232,19 @@
     editingId.value = ''
     Object.assign(form, {
       deviceId: '', sn: '', modelId: models.value[0]?.id || '', warehouseId: warehouses.value[0]?.id || '',
-      project: '', customer: '', batchNo: '', firmware: '', purchaseAt: null, warrantyUntil: null, remarkInfo: ''
+      project: '', projectId: '', customer: '', batchNo: '', firmware: '', purchaseAt: null,
+      warrantyUntil: null, remarkInfo: ''
     })
     formRef.value?.clearValidate()
     dialogVisible.value = true
   }
+  // 入库表单选择项目后，自动带出项目名称与客户
+  const onFormProjectChange = (id: string) => {
+    const pr = projects.value.find((x) => x.id === id)
+    form.project = pr?.name || ''
+    if (pr?.customer) form.customer = pr.customer
+  }
+
   const submit = async () => {
     const ok = await formRef.value?.validate().catch(() => false)
     if (!ok) return
@@ -235,10 +262,17 @@
   }
 
   // 库存动作
+  // 动作弹窗选择项目后，带出项目名称与客户（提交仍以 projectId 为准）
+  const onActionProjectChange = (id: string) => {
+    const pr = projects.value.find((x) => x.id === id)
+    actionForm.project = pr?.name || ''
+    if (pr?.customer) actionForm.customer = pr.customer
+  }
+
   const actionVisible = ref(false)
   const actionType = ref('outbound')
   const actionRow = ref<SdwanInventoryDevice | null>(null)
-  const actionForm = reactive({ warehouseId: '', project: '', customer: '', reason: '' })
+  const actionForm = reactive({ warehouseId: '', projectId: '', project: '', customer: '', reason: '' })
   const openAction = (type: string, row: SdwanInventoryDevice) => {
     if (type === 'scrap') {
       ElMessageBox.confirm(`确定将设备 ${row.deviceId} 报废？报废后不可再入网。`, '报废确认', { type: 'warning' })
@@ -248,13 +282,16 @@
     }
     actionType.value = type
     actionRow.value = row
-    Object.assign(actionForm, { warehouseId: warehouses.value[0]?.id || '', project: row.project || '', customer: row.customer || '', reason: '' })
+    Object.assign(actionForm, {
+      warehouseId: warehouses.value[0]?.id || '', projectId: row.projectId || '', project: row.project || '',
+      customer: row.customer || '', reason: ''
+    })
     actionVisible.value = true
   }
   const submitAction = async () => {
     if (!actionRow.value) return
-    if ((actionType.value === 'outbound' || actionType.value === 'reserve') && !actionForm.project) {
-      ElMessage.warning('请填写项目')
+    if ((actionType.value === 'outbound' || actionType.value === 'reserve') && !actionForm.projectId) {
+      ElMessage.warning('请选择项目（在「SDWAN → 项目档案」维护）')
       return
     }
     if ((actionType.value === 'transfer' || actionType.value === 'return') && !actionForm.warehouseId) {
@@ -273,6 +310,8 @@
     try {
       models.value = await fetchSdwanDeviceModels({ status: 1 })
       warehouses.value = await fetchSdwanWarehouses()
+      projects.value = await fetchSdwanProjects()
+      enabledProjects.value = projects.value.filter((x) => x.status === 1)
     } catch { /* 页面仍可查看 */ }
   })
   defineExpose({ deleteSdwanInventoryDevice, refreshRemove })

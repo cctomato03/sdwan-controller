@@ -251,6 +251,7 @@ type SDWANInventoryDeviceReq struct {
 	ModelID       uint64     `json:"modelId,string"`
 	WarehouseID   uint64     `json:"warehouseId,string"`
 	Project       string     `json:"project" binding:"max=128"`
+	ProjectID     uint64     `json:"projectId,string"`
 	Customer      string     `json:"customer" binding:"max=128"`
 	BatchNo       string     `json:"batchNo" binding:"max=64"`
 	PurchaseAt    *time.Time `json:"purchaseAt"`
@@ -265,6 +266,7 @@ type SDWANInventoryQuery struct {
 	Keyword     string `form:"keyword"`
 	Status      string `form:"status"`
 	Project     string `form:"project"`
+	ProjectID   uint64 `form:"projectId"`
 	ModelID     uint64 `form:"modelId"`
 	WarehouseID uint64 `form:"warehouseId"`
 	Page        int    `form:"page"`
@@ -275,9 +277,12 @@ type SDWANInventoryQuery struct {
 type SDWANInventoryActionReq struct {
 	Action      string `json:"action" binding:"required"` // reserve|outbound|transfer|return|scrap|restock
 	WarehouseID uint64 `json:"warehouseId,string"`
-	Project     string `json:"project" binding:"max=128"`
-	Customer    string `json:"customer" binding:"max=128"`
-	Reason      string `json:"reason" binding:"max=255"`
+	// ProjectID 指定项目档案（推荐，界面下拉选择）；Project 为项目名称，
+	// 仅在未传 ProjectID 时按名称匹配，用于历史接口兼容。
+	ProjectID uint64 `json:"projectId,string"`
+	Project   string `json:"project" binding:"max=128"`
+	Customer  string `json:"customer" binding:"max=128"`
+	Reason    string `json:"reason" binding:"max=255"`
 }
 
 // ListSDWANInventoryDevices 库存设备分页列表。
@@ -292,7 +297,9 @@ func (s *Service) ListSDWANInventoryDevices(ctx context.Context, q *SDWANInvento
 	if v := strings.TrimSpace(q.Status); v != "" && v != "all" {
 		tx = tx.Where("status = ?", v)
 	}
-	if v := strings.TrimSpace(q.Project); v != "" {
+	if q.ProjectID > 0 {
+		tx = tx.Where("project_id = ?", q.ProjectID)
+	} else if v := strings.TrimSpace(q.Project); v != "" {
 		tx = tx.Where("project = ?", v)
 	}
 	if q.ModelID > 0 {
@@ -360,7 +367,7 @@ func (s *Service) CreateSDWANInventoryDevice(ctx context.Context, req *SDWANInve
 		Base:     entity.Base{ID: id.Next(), CreateBy: userID, UpdateBy: userID, CreateTime: now, UpdateTime: &now, Remark: req.Remark},
 		TenantID: tenantID, DeviceID: deviceID, SN: strings.TrimSpace(req.SN),
 		ModelID: model.ID, ModelCode: model.Code, WarehouseID: warehouse.ID, WarehouseCode: warehouse.Code,
-		Status: "in_stock", Project: req.Project, Customer: req.Customer, BatchNo: req.BatchNo,
+		Status: "in_stock", Project: req.Project, ProjectID: req.ProjectID, Customer: req.Customer, BatchNo: req.BatchNo,
 		PurchaseAt: req.PurchaseAt, WarrantyUntil: req.WarrantyUntil, Firmware: req.Firmware,
 		RemarkInfo: req.RemarkInfo,
 	}
@@ -390,7 +397,7 @@ func (s *Service) UpdateSDWANInventoryDevice(ctx context.Context, inventoryID ui
 		return errs.ErrDB.WithErr(err)
 	}
 	updates := map[string]any{
-		"project": req.Project, "customer": req.Customer, "batch_no": req.BatchNo,
+		"project": req.Project, "project_id": req.ProjectID, "customer": req.Customer, "batch_no": req.BatchNo,
 		"purchase_at": req.PurchaseAt, "warranty_until": req.WarrantyUntil, "firmware": req.Firmware,
 		"remark_info": req.RemarkInfo, "update_by": sdwanUserID(p), "update_time": time.Now(),
 	}
@@ -457,18 +464,32 @@ func (s *Service) ChangeSDWANInventoryStatus(ctx context.Context, inventoryID ui
 			if row.Status != "in_stock" {
 				return errs.ErrInventoryStatus
 			}
-			if strings.TrimSpace(req.Project) == "" {
-				return errs.Invalid("预留必须填写项目")
+			proj, err := s.resolveSDWANProject(ctx, tx, tenantID, req.ProjectID, req.Project)
+			if err != nil {
+				return err
 			}
-			updates["status"], updates["project"], updates["customer"] = "reserved", req.Project, req.Customer
+			customer := req.Customer
+			if strings.TrimSpace(customer) == "" {
+				customer = proj.Customer
+			}
+			updates["status"], updates["project"], updates["project_id"], updates["customer"] =
+				"reserved", proj.Name, proj.ID, customer
+			req.Project = proj.Name
 		case "outbound":
 			if row.Status != "in_stock" && row.Status != "reserved" {
 				return errs.ErrInventoryStatus
 			}
-			if strings.TrimSpace(req.Project) == "" {
-				return errs.Invalid("出库必须填写项目")
+			proj, err := s.resolveSDWANProject(ctx, tx, tenantID, req.ProjectID, req.Project)
+			if err != nil {
+				return err
 			}
-			updates["status"], updates["project"], updates["customer"] = "shipped", req.Project, req.Customer
+			customer := req.Customer
+			if strings.TrimSpace(customer) == "" {
+				customer = proj.Customer
+			}
+			updates["status"], updates["project"], updates["project_id"], updates["customer"] =
+				"shipped", proj.Name, proj.ID, customer
+			req.Project = proj.Name
 		case "transfer":
 			if req.WarehouseID == 0 {
 				return errs.Invalid("调拨必须选择目标仓库")
@@ -512,6 +533,9 @@ func (s *Service) ChangeSDWANInventoryStatus(ctx context.Context, inventoryID ui
 		row.Status = valueString(updates["status"], row.Status)
 		if p, ok := updates["project"].(string); ok {
 			row.Project = p
+		}
+		if pid, ok := updates["project_id"].(uint64); ok {
+			row.ProjectID = pid
 		}
 		if strings.TrimSpace(req.Reason) == "" {
 			req.Reason = "库存操作 " + action
@@ -671,8 +695,9 @@ func (s *Service) appendStockMovement(tx *gorm.DB, tenantID uint64, row *entity.
 	m := &entity.SDWANStockMovement{
 		Base:     entity.Base{ID: id.Next(), CreateBy: userID, CreateTime: time.Now()},
 		TenantID: tenantID, InventoryID: row.ID, DeviceID: row.DeviceID, SN: row.SN, Kind: kind,
-		FromWarehouse: from, ToWarehouse: to, Project: project, Operator: strconv.FormatUint(userID, 10),
-		Reason: reason, OccurredAt: time.Now(),
+		FromWarehouse: from, ToWarehouse: to, Project: project, ProjectID: row.ProjectID,
+		Operator: strconv.FormatUint(userID, 10),
+		Reason:   reason, OccurredAt: time.Now(),
 	}
 	if err := tx.Create(m).Error; err != nil {
 		return errs.ErrDB.WithErr(err)

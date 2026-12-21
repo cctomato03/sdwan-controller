@@ -86,4 +86,5 @@ var (
 	ErrInventoryRequired  = New(70704, "设备未在库存台账登记，禁止入网")
 	ErrInventoryModel     = New(70705, "设备型号不存在或已停用")
 	ErrInventoryWarehouse = New(70706, "仓库不存在或已停用")
+	ErrProjectNotFound    = New(70707, "项目不存在或已停用")
 )

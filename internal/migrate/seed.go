@@ -11,7 +11,7 @@ import (
 )
 
 // seedVersion 记录 SQLite 种子脚本的版本。升级种子脚本时递增，启动时会整体重放（全部语句幂等）。
-const seedVersion = "6"
+const seedVersion = "7"
 
 // RunSQLiteSeed 在 SQLite 模式下写入菜单/权限/参数等种子数据。
 //

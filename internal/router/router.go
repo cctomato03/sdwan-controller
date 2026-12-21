@@ -321,6 +321,12 @@ func New(cfg *config.Config, svc *service.Service, h *api.Handler) *gin.Engine {
 			s.POST("/inventory/models", middleware.Perm("sdwan:model:create"), h.CreateSDWANDeviceModel)
 			s.PUT("/inventory/models/:id", middleware.Perm("sdwan:model:update"), h.UpdateSDWANDeviceModel)
 			s.DELETE("/inventory/models/:id", middleware.Perm("sdwan:model:delete"), h.DeleteSDWANDeviceModel)
+			// 项目档案：设备出库/预留时归属项目
+			s.GET("/projects", middleware.Perm("sdwan:project:list"), h.ListSDWANProjects)
+			s.POST("/projects", middleware.Perm("sdwan:project:create"), h.CreateSDWANProject)
+			s.PUT("/projects/:id", middleware.Perm("sdwan:project:update"), h.UpdateSDWANProject)
+			s.DELETE("/projects/:id", middleware.Perm("sdwan:project:delete"), h.DeleteSDWANProject)
+
 			s.GET("/inventory/warehouses", middleware.Perm("sdwan:warehouse:list"), h.ListSDWANWarehouses)
 			s.POST("/inventory/warehouses", middleware.Perm("sdwan:warehouse:create"), h.CreateSDWANWarehouse)
 			s.PUT("/inventory/warehouses/:id", middleware.Perm("sdwan:warehouse:update"), h.UpdateSDWANWarehouse)

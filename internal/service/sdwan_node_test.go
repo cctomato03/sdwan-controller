@@ -67,6 +67,7 @@ func newSDWANNodeTestService(t *testing.T) (*Service, *gorm.DB) {
 		// 仓储：型号/仓库/库存/流水。
 		&entity.SDWANDeviceModel{},
 		&entity.SDWANWarehouse{},
+		&entity.SDWANProject{},
 		&entity.SDWANInventoryDevice{},
 		&entity.SDWANStockMovement{},
 	); err != nil {

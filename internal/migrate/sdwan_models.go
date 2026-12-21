@@ -50,6 +50,7 @@ func SDWANModels() []any {
 		// 仓储：型号、仓库、库存设备、出入库流水
 		&entity.SDWANDeviceModel{},
 		&entity.SDWANWarehouse{},
+		&entity.SDWANProject{},
 		&entity.SDWANInventoryDevice{},
 		&entity.SDWANStockMovement{},
 	}
