@@ -98,7 +98,7 @@ if [ -n "${EAST:-}" ]; then
 fi
 
 echo "==> 会话与审计记录（模拟节点 node2 上报）"
-AT=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;print(json.load(open(\"/var/lib/sdwan/state/state.json\"))[\"agentToken\"])"' 2>/dev/null)
+AT=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;print(json.load(open(\"/opt/sdwan/state/state.json\"))[\"agentToken\"])"' 2>/dev/null)
 if [ -z "${AT:-}" ]; then
   echo "[SKIP] node2 尚未领取凭据（请先完成审批与入网）"
 else
@@ -125,6 +125,57 @@ for i in range(3):
     print("[ OK ] 数据记录" if r.get("code") == 0 else "[SKIP] 数据记录: " + str(r.get("message"))[:80])
 PY
 fi
+echo "==> 流量采集任务与记录（按网络维度）"
+python3 - "$CTL_URL" "$TOKEN" "${NET_ID:-}" <<'PY'
+import json, sys, urllib.request, datetime
+base, tok, net = sys.argv[1], sys.argv[2], sys.argv[3]
+def call(path, body=None, method="GET"):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base + "/api/v1" + path, data=data,
+                                 headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"}, method=method)
+    try:
+        return json.load(urllib.request.urlopen(req))
+    except urllib.error.HTTPError as e:
+        return json.loads(e.read() or b"{}")
+existing = call("/sdwan/traffic/tasks?page=1&pageSize=10").get("data") or []
+if existing:
+    print("[SKIP] 流量采集任务：已存在 %d 个，跳过创建" % len(existing))
+    tasks = existing
+else:
+    specs = [
+        {"name": "分支出口流量采集", "networkId": net, "type": "conntrack", "interval": 60,
+         "target": "wan0", "status": "running", "remark": "分支出口连接跟踪，按会话统计"},
+        {"name": "核心隧道 NetFlow 统计", "networkId": net, "type": "netflow", "interval": 30,
+         "target": "nebula0", "status": "stopped", "remark": "核心节点间隧道流量抽样"},
+    ]
+    tasks = []
+    for sp in specs:
+        r = call("/sdwan/traffic/tasks", sp, "POST")
+        if r.get("code") == 0:
+            print("[ OK ] 采集任务：" + sp["name"])
+            tasks.append(r["data"])
+        else:
+            print("[SKIP] 采集任务 %s: %s" % (sp["name"], str(r.get("message"))[:80]))
+    if not tasks:
+        tasks = call("/sdwan/traffic/tasks?page=1&pageSize=10").get("data") or []
+if tasks:
+    now = datetime.datetime.now(datetime.timezone.utc)
+    recs = []
+    flows = [
+        ("10.88.0.3", "10.88.0.4", "tcp", 51422, 443, 184320, 132, "https", 60),
+        ("10.88.0.3", "10.88.0.2", "tcp", 40018, 22, 9216, 74, "ssh", 45),
+        ("10.88.0.4", "10.88.0.2", "udp", 5353, 53, 2048, 16, "dns", 30),
+    ]
+    for i, (src, dst, proto, sp_, dp, by, pk, app, dur) in enumerate(flows):
+        tid = str(tasks[i % len(tasks)]["id"])
+        recs.append({"taskId": tid, "networkId": net, "src": src, "dst": dst, "protocol": proto,
+                     "srcPort": sp_, "dstPort": dp, "bytes": by, "packets": pk, "app": app,
+                     "startedAt": (now - datetime.timedelta(seconds=dur)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                     "endedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ")})
+    r = call("/sdwan/traffic/records", {"records": recs}, "POST")
+    print("[ OK ] 流量记录上报 %s 条" % r.get("data", {}).get("accepted", "?") if r.get("code") == 0 else "[SKIP] 流量记录: " + str(r.get("message"))[:80])
+PY
+
 echo "==> 设备仓储演示数据"
 MODEL_COUNT=$(ctl_api GET "/sdwan/inventory/models" "$TOKEN" | python3 -c "import sys,json;print(len(json.load(sys.stdin).get('data') or []))" 2>/dev/null || echo 0)
 if [ "${MODEL_COUNT:-0}" = "0" ]; then

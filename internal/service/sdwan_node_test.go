@@ -70,6 +70,9 @@ func newSDWANNodeTestService(t *testing.T) (*Service, *gorm.DB) {
 		&entity.SDWANProject{},
 		&entity.SDWANInventoryDevice{},
 		&entity.SDWANStockMovement{},
+		// 指标 38/40：流量采集任务与记录。
+		&entity.SDWANTrafficTask{},
+		&entity.SDWANTrafficRecord{},
 	); err != nil {
 		t.Fatalf("建表失败: %v", err)
 	}

@@ -63,6 +63,7 @@ func (s *Service) RegisterJobHandlers() {
 	JobHandlers["cleanOperLog"] = s.jobCleanOperLog
 	JobHandlers["cleanLoginLog"] = s.jobCleanLoginLog
 	JobHandlers[sdwanSessionMaintenanceHandler] = s.jobSDWANSessionMaintenance
+	JobHandlers[sdwanGrantReclaimHandler] = s.jobSDWANGrantReclaim
 }
 
 // ListJobs 定时任务列表。

@@ -41,7 +41,7 @@ for n in node1 node2 node3; do
 done
 
 # 5. nebula 实例目录结构（独立 CA/证书/密钥）
-if docker exec "$CTL_CID" sh -c "test -f ${AGENT_HOME}/data/1/*/*/ca.crt" 2>/dev/null; then
+if docker exec "$CTL_CID" sh -c "test -f ${AGENT_HOME}/1/*/*/ca.crt" 2>/dev/null; then
   rt_pass 41 "控制面节点实例目录含独立 CA"
 else
   rt_skip 41 "控制面节点实例目录含独立 CA" "控制器不托管数据面实例"

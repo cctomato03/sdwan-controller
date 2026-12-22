@@ -8,9 +8,9 @@ source scripts/common.sh
 log "构建镜像 $IMG ..."
 docker build -t "$IMG" -f Dockerfile . >/dev/null || die "镜像构建失败"
 
-# 2. 清理旧容器
+# 2. 清理旧容器（含可能残留的 node4/node5）
 log "清理旧容器..."
-docker rm -f "$CTL_CID" sdwan-e2e-node1 sdwan-e2e-node2 sdwan-e2e-node3 >/dev/null 2>&1 || true
+docker rm -f "$CTL_CID" sdwan-e2e-node1 sdwan-e2e-node2 sdwan-e2e-node3 sdwan-e2e-node4 sdwan-e2e-node5 >/dev/null 2>&1 || true
 docker network rm "$NET_CID" >/dev/null 2>&1 || true
 
 # 3. 创建桥接网络（独立管理网段 10.77.0.0/24）

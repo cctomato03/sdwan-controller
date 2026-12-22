@@ -11,6 +11,8 @@ package errs
 //	70401~70409  中继 / 路径 / 路由
 //	70501~70509  会话 / 逃生
 //	70601~70609  配置下发 / 同步 / HA
+//	70701~70709  库存 / 仓储 / 项目
+//	70801~70809  流量采集
 var (
 	// 网络与 IPAM
 	ErrNetworkNotFound = New(70001, "虚拟网络不存在")
@@ -87,4 +89,8 @@ var (
 	ErrInventoryModel     = New(70705, "设备型号不存在或已停用")
 	ErrInventoryWarehouse = New(70706, "仓库不存在或已停用")
 	ErrProjectNotFound    = New(70707, "项目不存在或已停用")
+
+	// 流量采集
+	ErrTrafficTaskNotFound = New(70801, "流量采集任务不存在")
+	ErrTrafficTaskStatus   = New(70802, "流量采集任务状态不允许该操作")
 )

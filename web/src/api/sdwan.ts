@@ -1483,3 +1483,95 @@ export function fetchSdwanStockMovements(params: Record<string, any>) {
     })
     .then(toTablePage)
 }
+
+// ---------------------------------------------------------------------------
+// 流量采集（指标 38 / 40）
+// ---------------------------------------------------------------------------
+
+export interface SdwanTrafficTask extends SdwanBaseEntity {
+  tenantId?: string
+  name: string
+  networkId: string
+  nodeId?: string
+  type: string // conntrack | netflow | pcap
+  filter?: string
+  target?: string
+  interval?: number
+  status: string // running | stopped | error
+  lastRunAt?: string | null
+  lastError?: string
+}
+
+export interface SdwanTrafficTaskPayload {
+  name: string
+  networkId: string
+  nodeId?: string
+  type: string
+  filter?: string
+  target?: string
+  interval?: number
+  status?: string
+  remark?: string
+}
+
+export interface SdwanTrafficRecord extends SdwanBaseLiteEntity {
+  tenantId?: string
+  taskId?: string
+  networkId: string
+  nodeId?: string
+  src?: string
+  dst?: string
+  protocol?: string
+  srcPort?: number
+  dstPort?: number
+  bytes?: number
+  packets?: number
+  app?: string
+  startedAt?: string
+  endedAt?: string
+}
+
+export function fetchSdwanTrafficTasks(params?: Record<string, any>) {
+  return request.get<SdwanTrafficTask[]>({ url: '/api/v1/sdwan/traffic/tasks', params })
+}
+export function createSdwanTrafficTask(data: SdwanTrafficTaskPayload) {
+  return request.post<SdwanTrafficTask>({
+    url: '/api/v1/sdwan/traffic/tasks',
+    data,
+    successMessage: '采集任务已创建'
+  })
+}
+export function updateSdwanTrafficTask(id: string, data: SdwanTrafficTaskPayload) {
+  return request.put<void>({
+    url: `/api/v1/sdwan/traffic/tasks/${id}`,
+    data,
+    successMessage: '采集任务已保存'
+  })
+}
+export function setSdwanTrafficTaskStatus(id: string, status: string) {
+  return request.put<void>({
+    url: `/api/v1/sdwan/traffic/tasks/${id}/status`,
+    data: { status },
+    successMessage: status === 'running' ? '采集任务已开启' : '采集任务已停止'
+  })
+}
+export function deleteSdwanTrafficTask(id: string) {
+  return request.del<void>({ url: `/api/v1/sdwan/traffic/tasks/${id}`, successMessage: '采集任务已删除' })
+}
+export function fetchSdwanTrafficRecords(
+  params: Record<string, any>
+): Promise<Api.Common.PaginatedResponse<SdwanTrafficRecord>> {
+  return request
+    .get<WebBasic.Page<SdwanTrafficRecord>>({
+      url: '/api/v1/sdwan/traffic/records',
+      params: toPageQuery(params)
+    })
+    .then(toTablePage)
+}
+export function ingestSdwanTrafficRecords(records: Partial<SdwanTrafficRecord>[]) {
+  return request.post<{ accepted: number }>({
+    url: '/api/v1/sdwan/traffic/records',
+    data: { records },
+    successMessage: '流量记录已上报'
+  })
+}

@@ -8,6 +8,20 @@ echo "=== RT-43 引导不可达安全等待 ==="
 
 vip2=$(node_vip node2)
 [ -n "$vip2" ] || { rt_skip 43 "引导不可达" "VIP 未就绪"; exit 0; }
+TOKEN=$(ctl_login) || { rt_fail 43 "管理员登录"; exit 0; }
+
+node_last_seen() {
+  ctl_api GET "/sdwan/nodes?keyword=SN-NODE2&page=1&pageSize=1" "$TOKEN" | python3 -c '
+import json,sys
+try:
+    rows=(json.load(sys.stdin).get("data") or {}).get("list") or []
+    print((rows[0].get("lastSeen") or "") if rows else "")
+except Exception:
+    print("")
+'
+}
+
+LAST_SEEN_BEFORE=$(node_last_seen)
 
 # 基线：node2 nebula 运行中
 NB0=$(docker exec sdwan-e2e-node2 sh -c 'pgrep -x nebula | head -1' 2>/dev/null || echo "")
@@ -30,7 +44,9 @@ fi
 # 不泄露：Agent 日志中不出现明文 token（检查最近 30 行日志）
 LOG=$(docker logs --tail 30 sdwan-e2e-node2 2>&1)
 AGENT_TOKEN=$(docker exec sdwan-e2e-node2 sh -c 'python3 -c "import json;d=json.load(open(\"/opt/sdwan/state/state.json\"));print(d.get(\"agentToken\",\"\"))"' 2>/dev/null || echo "")
-if [ -n "$AGENT_TOKEN" ] && printf '%s' "$LOG" | grep -q "$AGENT_TOKEN"; then
+if [ -z "$AGENT_TOKEN" ]; then
+  rt_fail 43 "读取 Agent 凭据用于日志检查" "state.json 中没有 agentToken，未能完成泄露检查"
+elif printf '%s' "$LOG" | grep -q "$AGENT_TOKEN"; then
   rt_fail 43 "引导不可达时 Agent 日志不泄露 token"
 else
   rt_pass 43 "引导不可达时 Agent 日志不泄露 token"
@@ -49,14 +65,24 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
-# 等10s 让 Agent 重新心跳
-sleep 10
-# 检查 Agent 恢复心跳（最近日志无 connection refused）
-LOG2=$(docker logs --tail 5 sdwan-e2e-node2 2>&1)
-if printf '%s' "$LOG2" | grep -q "connection refused"; then
-  rt_fail 43 "恢复后 Agent 心跳续传"
+# 通过控制面节点台账检查 lastSeen 是否在恢复后更新。
+RECOVERED=0
+LAST_SEEN_AFTER=""
+STATUS=""
+for i in $(seq 1 60); do
+  NODE=$(ctl_api GET "/sdwan/nodes?keyword=SN-NODE2&page=1&pageSize=1" "$TOKEN")
+  STATUS=$(echo "$NODE" | python3 -c 'import json,sys; rows=(json.load(sys.stdin).get("data") or {}).get("list") or []; print(rows[0].get("status", "") if rows else "")' 2>/dev/null || echo "")
+  LAST_SEEN_AFTER=$(echo "$NODE" | python3 -c 'import json,sys; rows=(json.load(sys.stdin).get("data") or {}).get("list") or []; print(rows[0].get("lastSeen", "") if rows else "")' 2>/dev/null || echo "")
+  if [ "$STATUS" = "online" ] && [ -n "$LAST_SEEN_AFTER" ] && [ "$LAST_SEEN_AFTER" != "$LAST_SEEN_BEFORE" ]; then
+    RECOVERED=1
+    break
+  fi
+  sleep 1
+done
+if [ "$RECOVERED" = 1 ]; then
+  rt_pass 43 "恢复后 Agent 心跳续传" "lastSeen=$LAST_SEEN_AFTER"
 else
-  rt_pass 43 "恢复后 Agent 心跳续传"
+  rt_fail 43 "恢复后 Agent 心跳续传" "before=$LAST_SEEN_BEFORE after=$LAST_SEEN_AFTER status=${STATUS:-unknown}"
 fi
 
 echo "引导不可达测试完成，结果写入 $RT_OUT"

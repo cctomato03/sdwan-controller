@@ -70,7 +70,7 @@ else
 fi
 
 # #9: 证书身份不匹配的隧道被拒绝 —— 校验 nebula 配置中 PKI 材料齐备且来自 CA
-CFG=$(docker exec sdwan-e2e-node2 sh -c "cat ${AGENT_HOME}/data/1/*/*/config.yaml 2>/dev/null" 2>/dev/null)
+CFG=$(docker exec sdwan-e2e-node2 sh -c "cat ${AGENT_HOME}/1/*/*/config.yaml 2>/dev/null" 2>/dev/null)
 PKI_OK=$(printf '%s' "$CFG" | grep -c 'ca:')
 CERT_OK=$(printf '%s' "$CFG" | grep -c 'cert:')
 KEY_OK=$(printf '%s' "$CFG" | grep -c 'key:')

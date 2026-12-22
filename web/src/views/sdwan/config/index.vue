@@ -5,8 +5,44 @@
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
         <template #left>
           <ElSpace wrap>
-            <ElInput v-model="nodeId" placeholder="节点 ID" clearable class="!w-44" @keyup.enter="handleSearch" />
-            <ElInput v-model="networkId" placeholder="网络 ID" clearable class="!w-44" @keyup.enter="handleSearch" />
+            <ElSelect
+              v-model="nodeId"
+              clearable
+              filterable
+              remote
+              reserve-keyword
+              :remote-method="searchNodes"
+              :loading="nodeOptionsLoading"
+              placeholder="按名称或序列号选节点"
+              class="!w-60"
+              @change="handleSearch"
+            >
+              <ElOption
+                v-for="item in nodeOptions"
+                :key="item.id"
+                :label="nodeOptionLabel(item)"
+                :value="item.id"
+              />
+            </ElSelect>
+            <ElSelect
+              v-model="networkId"
+              clearable
+              filterable
+              remote
+              reserve-keyword
+              :remote-method="searchNetworks"
+              :loading="networkOptionsLoading"
+              placeholder="按名称或编码选网络"
+              class="!w-60"
+              @change="handleSearch"
+            >
+              <ElOption
+                v-for="item in networkOptions"
+                :key="item.id"
+                :label="networkOptionLabel(item)"
+                :value="item.id"
+              />
+            </ElSelect>
             <ElSelect v-model="kind" placeholder="全部类型" clearable class="!w-32" @change="handleSearch">
               <ElOption label="全量" value="full" />
               <ElOption label="增量" value="incremental" />
@@ -41,15 +77,47 @@
 
     <!-- 编译配置 -->
     <ElDialog v-model="compileVisible" title="编译节点配置" width="580px" align-center destroy-on-close>
-      <ElForm ref="compileFormRef" :model="compileForm" :rules="compileRules" label-width="100px">
-        <ElFormItem label="节点 ID" prop="nodeId">
-          <ElInput v-model.trim="compileForm.nodeId" placeholder="目标节点 ID" />
+      <ElForm ref="compileFormRef" :model="compileForm" :rules="compileRules" label-width="110px">
+        <ElFormItem label="目标节点" prop="nodeId">
+          <ElSelect
+            v-model="compileForm.nodeId"
+            class="w-full"
+            filterable
+            remote
+            reserve-keyword
+            :remote-method="searchNodes"
+            :loading="nodeOptionsLoading"
+            placeholder="输入节点名称或序列号搜索"
+          >
+            <ElOption
+              v-for="item in nodeOptions"
+              :key="item.id"
+              :label="nodeOptionLabel(item)"
+              :value="item.id"
+            />
+          </ElSelect>
         </ElFormItem>
-        <ElFormItem label="网络 ID" prop="networkId">
-          <ElInput v-model.trim="compileForm.networkId" placeholder="目标虚拟网络 ID" />
+        <ElFormItem label="虚拟网络" prop="networkId">
+          <ElSelect
+            v-model="compileForm.networkId"
+            class="w-full"
+            filterable
+            remote
+            reserve-keyword
+            :remote-method="searchNetworks"
+            :loading="networkOptionsLoading"
+            placeholder="输入网络名称或编码搜索"
+          >
+            <ElOption
+              v-for="item in networkOptions"
+              :key="item.id"
+              :label="networkOptionLabel(item)"
+              :value="item.id"
+            />
+          </ElSelect>
         </ElFormItem>
-        <ElFormItem label="根目录">
-          <ElInput v-model.trim="compileForm.rootDir" placeholder="可留空，使用默认目录" />
+        <ElFormItem label="配置目录（可选）">
+          <ElInput v-model.trim="compileForm.rootDir" placeholder="通常留空，使用设备默认目录" />
         </ElFormItem>
       </ElForm>
       <template #footer>
@@ -61,8 +129,12 @@
     <!-- 编译结果 -->
     <ElDialog v-model="bundleVisible" title="配置编译结果" width="760px" align-center destroy-on-close>
       <ElDescriptions :column="2" border>
-        <ElDescriptionsItem label="节点 ID">{{ bundle?.nodeId || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="网络 ID">{{ bundle?.networkId || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="目标节点">
+          <span :title="bundle?.nodeId">{{ displayNode(bundle?.nodeId) }}</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem label="虚拟网络">
+          <span :title="bundle?.networkId">{{ displayNetwork(bundle?.networkId) }}</span>
+        </ElDescriptionsItem>
         <ElDescriptionsItem label="下发 ID">{{ bundle?.deliveryId || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="版本">{{ bundle?.version ?? '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="是否变更">{{ bundle?.unchanged ? '否（内容未变化）' : '是' }}</ElDescriptionsItem>
@@ -126,10 +198,14 @@
   import { useTable } from '@/hooks/core/useTable'
   import {
     fetchSdwanConfigDeliveries,
+    fetchSdwanNodes,
+    fetchSdwanNetworks,
     compileSdwanNodeConfig,
     deliverSdwanConfig,
     ackSdwanConfigDelivery,
     type SdwanConfigDelivery,
+    type SdwanNode,
+    type SdwanNetwork,
     type SdwanConfigBundle
   } from '@/api/sdwan'
   import { ElTag, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
@@ -141,6 +217,27 @@
   const networkId = ref('')
   const kind = ref<string | undefined>(undefined)
   const status = ref<string | undefined>(undefined)
+  const nodeOptions = ref<SdwanNode[]>([])
+  const networkOptions = ref<SdwanNetwork[]>([])
+  const nodeOptionsLoading = ref(false)
+  const networkOptionsLoading = ref(false)
+  const compileForm = reactive({ nodeId: '', networkId: '', rootDir: '' })
+
+  const nodeOptionLabel = (node: SdwanNode) => {
+    const name = node.name || node.hostname || node.sn || '未命名节点'
+    return `${name}（${node.sn || node.hostname || node.id}）`
+  }
+
+  const networkOptionLabel = (network: SdwanNetwork) =>
+    `${network.name}（${network.code || network.cidr}）`
+
+  const displayNode = (id?: string) => {
+    const node = nodeOptions.value.find((item) => item.id === id)
+    return node ? node.name || node.hostname || node.sn || `节点 ${id}` : id ? `节点 ${id}` : '-'
+  }
+
+  const displayNetwork = (id?: string) =>
+    networkOptions.value.find((item) => item.id === id)?.name || (id ? `网络 ${id}` : '-')
 
   const statusText: Record<string, string> = {
     pending: '待下发',
@@ -173,15 +270,27 @@
       apiFn: fetchSdwanConfigDeliveries,
       apiParams: { current: 1, size: 10 },
       columnsFactory: () => [
-        { type: 'index', width: 60, label: '序号' },
-        { prop: 'nodeId', label: '节点 ID', minWidth: 160 },
-        { prop: 'networkId', label: '网络 ID', minWidth: 160 },
-        { prop: 'version', label: '版本', width: 80 },
-        { prop: 'kind', label: '类型', width: 100 },
+        { type: 'index', width: 50, label: '序号' },
+        {
+          prop: 'nodeId',
+          label: '节点',
+          minWidth: 150,
+          showOverflowTooltip: true,
+          formatter: (row: SdwanConfigDelivery) => displayNode(row.nodeId)
+        },
+        {
+          prop: 'networkId',
+          label: '虚拟网络',
+          minWidth: 150,
+          showOverflowTooltip: true,
+          formatter: (row: SdwanConfigDelivery) => displayNetwork(row.networkId)
+        },
+        { prop: 'version', label: '版本', width: 70 },
+        { prop: 'kind', label: '类型', width: 90 },
         {
           prop: 'status',
           label: '状态',
-          width: 100,
+          width: 90,
           formatter: (row: SdwanConfigDelivery) =>
             h(
               ElTag,
@@ -192,26 +301,27 @@
         {
           prop: 'deliveredAt',
           label: '下发时间',
-          width: 170,
+          width: 150,
           formatter: (row: SdwanConfigDelivery) => formatTime(row.deliveredAt)
         },
         {
           prop: 'ackedAt',
           label: '回执时间',
-          width: 170,
+          width: 150,
           formatter: (row: SdwanConfigDelivery) => formatTime(row.ackedAt)
         },
-        { prop: 'error', label: '错误信息', minWidth: 160, showOverflowTooltip: true },
+        { prop: 'error', label: '错误信息', minWidth: 140, showOverflowTooltip: true },
         {
           prop: 'createTime',
           label: '创建时间',
-          width: 170,
+          width: 150,
+          visible: false,
           formatter: (row: SdwanConfigDelivery) => formatTime(row.createTime)
         },
         {
           prop: 'operation',
           label: '操作',
-          width: 90,
+          width: 80,
           fixed: 'right',
           formatter: (row: SdwanConfigDelivery) =>
             h(ArtButtonMore, {
@@ -273,10 +383,9 @@
   const compileVisible = ref(false)
   const compiling = ref(false)
   const compileFormRef = ref<FormInstance>()
-  const compileForm = reactive({ nodeId: '', networkId: '', rootDir: '' })
   const compileRules: FormRules = {
-    nodeId: [{ required: true, message: '请输入节点 ID', trigger: 'blur' }],
-    networkId: [{ required: true, message: '请输入网络 ID', trigger: 'blur' }]
+    nodeId: [{ required: true, message: '请选择目标节点', trigger: 'change' }],
+    networkId: [{ required: true, message: '请选择虚拟网络', trigger: 'change' }]
   }
 
   const bundleVisible = ref(false)
@@ -287,6 +396,38 @@
     compileFormRef.value?.clearValidate()
     Object.assign(compileForm, { nodeId: '', networkId: '', rootDir: '' })
     compileVisible.value = true
+  }
+
+  const searchNodes = async (keyword = '') => {
+    nodeOptionsLoading.value = true
+    try {
+      const result = await fetchSdwanNodes({
+        current: 1,
+        size: 200,
+        keyword: keyword.trim() || undefined
+      })
+      nodeOptions.value = result.records
+    } catch {
+      nodeOptions.value = []
+    } finally {
+      nodeOptionsLoading.value = false
+    }
+  }
+
+  const searchNetworks = async (keyword = '') => {
+    networkOptionsLoading.value = true
+    try {
+      const result = await fetchSdwanNetworks({
+        current: 1,
+        size: 200,
+        keyword: keyword.trim() || undefined
+      })
+      networkOptions.value = result.records
+    } catch {
+      networkOptions.value = []
+    } finally {
+      networkOptionsLoading.value = false
+    }
   }
 
   const handleCompile = async () => {
@@ -372,6 +513,11 @@
       acking.value = false
     }
   }
+
+  onMounted(() => {
+    void searchNodes()
+    void searchNetworks()
+  })
 </script>
 
 <style scoped>

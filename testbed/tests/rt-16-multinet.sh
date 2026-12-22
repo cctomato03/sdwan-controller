@@ -66,9 +66,10 @@ else
       # 等待两个 tun 实例建立（多个 tun 设备 + 两个网段 VIP）
       TWO_TUN=""
       for i in $(seq 1 60); do
-        TUNS=$(docker exec sdwan-e2e-rt16node sh -c 'ip -o link show 2>/dev/null | grep -cE "sdw[0-9a-f]+"' 2>/dev/null || echo 0)
-        V88=$(docker exec sdwan-e2e-rt16node sh -c 'ip -4 -o addr show 2>/dev/null | grep -c "10\.88\."' 2>/dev/null || echo 0)
-        V172=$(docker exec sdwan-e2e-rt16node sh -c 'ip -4 -o addr show 2>/dev/null | grep -c "172\.16\."' 2>/dev/null || echo 0)
+        TUNS=$(docker exec sdwan-e2e-rt16node sh -c 'ip -o link show 2>/dev/null | grep -cE "sdw[0-9a-f]+" || true' 2>/dev/null)
+        V88=$(docker exec sdwan-e2e-rt16node sh -c 'ip -4 -o addr show 2>/dev/null | grep -c "10\.88\." || true' 2>/dev/null)
+        V172=$(docker exec sdwan-e2e-rt16node sh -c 'ip -4 -o addr show 2>/dev/null | grep -c "172\.16\." || true' 2>/dev/null)
+        TUNS=${TUNS:-0}; V88=${V88:-0}; V172=${V172:-0}
         if [ "${TUNS:-0}" -ge 2 ] && [ "${V88:-0}" -ge 1 ] && [ "${V172:-0}" -ge 1 ]; then
           TWO_TUN="1"
           break

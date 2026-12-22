@@ -240,6 +240,7 @@
       prop: 'createTime',
       label: '创建时间',
       width: 170,
+      visible: false,
       formatter: (row: SdwanSubnet) => formatTime(row.createTime)
     },
     {

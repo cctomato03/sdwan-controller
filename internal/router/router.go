@@ -326,6 +326,14 @@ func New(cfg *config.Config, svc *service.Service, h *api.Handler) *gin.Engine {
 			s.POST("/projects", middleware.Perm("sdwan:project:create"), h.CreateSDWANProject)
 			s.PUT("/projects/:id", middleware.Perm("sdwan:project:update"), h.UpdateSDWANProject)
 			s.DELETE("/projects/:id", middleware.Perm("sdwan:project:delete"), h.DeleteSDWANProject)
+			// 流量采集：按虚拟网络维度创建采集任务并留存流量记录
+			s.GET("/traffic/tasks", middleware.Perm("sdwan:traffic:list"), h.ListSDWANTrafficTasks)
+			s.POST("/traffic/tasks", middleware.Perm("sdwan:traffic:create"), h.CreateSDWANTrafficTask)
+			s.PUT("/traffic/tasks/:id", middleware.Perm("sdwan:traffic:update"), h.UpdateSDWANTrafficTask)
+			s.PUT("/traffic/tasks/:id/status", middleware.Perm("sdwan:traffic:update"), h.SetSDWANTrafficTaskStatus)
+			s.DELETE("/traffic/tasks/:id", middleware.Perm("sdwan:traffic:delete"), h.DeleteSDWANTrafficTask)
+			s.GET("/traffic/records", middleware.Perm("sdwan:traffic:list"), h.ListSDWANTrafficRecords)
+			s.POST("/traffic/records", middleware.Perm("sdwan:traffic:ingest"), h.IngestSDWANTrafficRecords)
 
 			s.GET("/inventory/warehouses", middleware.Perm("sdwan:warehouse:list"), h.ListSDWANWarehouses)
 			s.POST("/inventory/warehouses", middleware.Perm("sdwan:warehouse:create"), h.CreateSDWANWarehouse)

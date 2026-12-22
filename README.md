@@ -13,22 +13,22 @@ SD-WAN **控制面**工程（集中管控平台）：**Go + Gin + GORM** 后端�
 > 两仓通过 `internal/protocol` 副本保持协议一致（CI 自动检出对侧仓库校验）。
 > 若仓库改为私有，需在 Secrets 配置 `CROSS_REPO_TOKEN`（具备对侧仓库读权限的 PAT）。
 
-> 📘 二次开发看 [docs/开发手册.md](./docs/开发手册.md) ｜ 🖱 功能使用看 [docs/SD-WAN系统操作使用手册.md](./docs/SD-WAN系统操作使用手册.md)（面向业务人员，含截图）
+> 📘 二次开发看 [docs/开发手册.md](../docs/开发手册.md) ｜ 🖱 功能使用看 [docs/SD-WAN系统操作使用手册.md](../docs/SD-WAN系统操作使用手册.md)（面向业务人员，含截图）
 >
 > 🐧 **运行平台：仅 Ubuntu Linux（x86_64 / ARM64）**。发布产物为 `sdwan-linux-amd64.tar.gz` 与 `sdwan-linux-arm64.tar.gz`。
 >
 > 📦 **预编译产物**：[Releases](https://github.com/cctomato03/sdwan-controller/releases) 每次 push 自动构建发布，版本号从 v1.0.0 递增。
 >
-> ✅ **验收（推荐）**：[docs/SD-WAN系统功能验收测试手册.md](./docs/SD-WAN系统功能验收测试手册.md) —— 面向产品使用者：环境搭建、12 个功能页面截图、49 条指标逐步操作与判定。
-> 📊 技术复核： [docs/技术指标核查报告.md](./docs/技术指标核查报告.md) ｜ 用例矩阵： [docs/技术指标-测试用例矩阵.md](./docs/技术指标-测试用例矩阵.md)
+> ✅ **验收（推荐）**：[docs/SD-WAN系统功能验收测试手册.md](../docs/SD-WAN系统功能验收测试手册.md) —— 面向产品使用者：环境搭建、14 个功能页面实拍截图（共 16 张）、49 条指标逐步操作与判定。
+> 📊 技术复核： [docs/技术指标核查报告.md](../docs/技术指标核查报告.md) ｜ 用例矩阵： [docs/技术指标-测试用例矩阵.md](../docs/技术指标-测试用例矩阵.md)
 >
-> 🚀 部署看 [docs/SD-WAN系统构建部署实施文档.md](./docs/SD-WAN系统构建部署实施文档.md)（一键安装脚本 `scripts/install.sh`） ｜ 测试结论见 [docs/SD-WAN系统详细测试报告.md](./docs/SD-WAN系统详细测试报告.md)
+> 🚀 部署看 [docs/SD-WAN系统构建部署实施文档.md](../docs/SD-WAN系统构建部署实施文档.md)（一键安装脚本 `scripts/install.sh`） ｜ 测试结论见 [docs/SD-WAN系统详细测试报告.md](../docs/SD-WAN系统详细测试报告.md)
 
 
 ## 特性
 
 - **设备仓储**：设备型号、仓库、库存台账、入库/出库/调拨/退回/报废与流水；设备唯一标识贯穿库存与入网
-- **SD-WAN 核心**：虚拟网络/子网与独立 CA、ZTP 零接触入网与证书准入、安全域/ACL/ABAC 策略、临时与逃生授权、强制中继与出口映射、会话生命周期、SM3 链式哈希审计、多级控制器与双活租约、业务迁移
+- **SD-WAN 核心**：虚拟网络/子网与独立 CA、ZTP 零接触入网与证书准入、安全域/ACL/ABAC 策略、临时与逃生授权、强制中继与出口映射、会话生命周期、按网络维度流量采集（conntrack/netflow/pcap 任务与结果留存）、SM3 链式哈希审计、多级控制器与双活租约、业务迁移
 - **国密与安全**：SM2 证书、SM3 摘要、SM4-GCM 密钥落库、管理通道 mTLS、隐私脱敏
 - **权限体系**：用户 / 角色 / 菜单（目录·页面·按钮·接口）/ 部门 / 岗位 / 数据权限 / 多租户
 - **工作台**：4 张统计卡片 + 「我的待办 / 我的消息 / 通知公告」页签，顶栏铃铛显示未读
@@ -51,7 +51,7 @@ sudo bash scripts/install.sh
 `/opt/sdwan/agent-install`。按提示完成节点安装与网页审批即可。
 
 详细步骤、参数、离线部署与排障见
-[docs/SD-WAN系统构建部署实施文档.md](./docs/SD-WAN系统构建部署实施文档.md)。
+[docs/SD-WAN系统构建部署实施文档.md](../docs/SD-WAN系统构建部署实施文档.md)。
 
 ### 本地开发
 
@@ -67,10 +67,10 @@ cd web && pnpm install && pnpm dev
 
 ```bash
 go test ./... -count=1                 # 单元/集成
-bash testbed/run-tests.sh              # Docker 组网运行时测试（81 条）
+bash testbed/run-tests.sh              # Docker 组网运行时测试（默认 75 项，扩展含 rt-35/rt-36）
 ```
 
-完整验收步骤见 [docs/SD-WAN系统功能验收测试手册.md](./docs/SD-WAN系统功能验收测试手册.md)。
+完整验收步骤见 [docs/SD-WAN系统功能验收测试手册.md](../docs/SD-WAN系统功能验收测试手册.md)。
 
 ## 测试
 

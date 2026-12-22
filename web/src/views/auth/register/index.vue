@@ -10,6 +10,13 @@
         <div class="form">
           <h3 class="title">{{ $t('register.title') }}</h3>
           <p class="sub-title">{{ $t('register.subTitle') }}</p>
+          <ElAlert
+            class="mt-4"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="在线注册功能尚未配置，请联系管理员创建账户。"
+          />
           <ElForm
             class="mt-7.5"
             ref="formRef"
@@ -65,7 +72,6 @@
                 class="w-full custom-height"
                 type="primary"
                 @click="register"
-                :loading="loading"
                 v-ripple
               >
                 {{ $t('register.submitBtnText') }}
@@ -88,7 +94,7 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import { checkPassword } from '@/utils/password'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 
   defineOptions({ name: 'Register' })
 
@@ -103,13 +109,8 @@
   const USERNAME_MAX_LENGTH = 20
   // 与后端 crypto.CheckStrength 保持一致（≥8 位 + 大小写 + 数字）
   const PASSWORD_MIN_LENGTH = 8
-  const REDIRECT_DELAY = 1000
-
   const { t, locale } = useI18n()
-  const router = useRouter()
   const formRef = ref<FormInstance>()
-
-  const loading = ref(false)
   const formKey = ref(0)
 
   // 监听语言切换，重置表单
@@ -200,47 +201,8 @@
     agreement: [{ validator: validateAgreement, trigger: 'change' }]
   }))
 
-  /**
-   * 注册用户
-   * 验证表单后提交注册请求
-   */
-  const register = async () => {
-    if (!formRef.value) return
-
-    try {
-      await formRef.value.validate()
-      loading.value = true
-
-      // TODO: 替换为真实 API 调用
-      // const params = {
-      //   username: formData.username,
-      //   password: formData.password
-      // }
-      // const res = await AuthService.register(params)
-      // if (res.code === ApiStatus.success) {
-      //   ElMessage.success('注册成功')
-      //   toLogin()
-      // }
-
-      // 模拟注册请求
-      setTimeout(() => {
-        loading.value = false
-        ElMessage.success('注册成功')
-        toLogin()
-      }, REDIRECT_DELAY)
-    } catch (error) {
-      console.error('表单验证失败:', error)
-      loading.value = false
-    }
-  }
-
-  /**
-   * 跳转到登录页面
-   */
-  const toLogin = () => {
-    setTimeout(() => {
-      router.push({ name: 'Login' })
-    }, REDIRECT_DELAY)
+  const register = () => {
+    ElMessage.warning('在线注册功能尚未配置，请联系管理员创建账户。')
   }
 </script>
 

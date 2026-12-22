@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 一键测试床编排：保持 WSL 会话存活，串起 上电 → 入网 → 隧道建立
-# 用法：在 WSL 内 bash /root/sdwan-testbed/scripts/run-all.sh
+# 用法：bash testbed/scripts/run-all.sh
 set -uo pipefail
-cd /root/sdwan-testbed
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"  # 进入 testbed 根目录
 
 echo "===== [1/3] 上电与引导 ====="
 bash scripts/up.sh || exit 1

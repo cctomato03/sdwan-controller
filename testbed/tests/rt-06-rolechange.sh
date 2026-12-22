@@ -23,7 +23,8 @@ NODE_ID=$(jget "$NLIST" "d['data']['list'][0]['id']")
 [ -n "${NODE_ID:-}" ] || { rt_fail 2 "未找到 node3"; exit 0; }
 
 # 变更前 node3 的 nebula 配置不应含 am_relay: true
-PRE=$(docker exec sdwan-e2e-node3 sh -c "grep -c 'am_relay: true' ${AGENT_HOME}/data/1/*/*/config.yaml 2>/dev/null || echo 0" 2>/dev/null || echo 0)
+PRE=$(docker exec sdwan-e2e-node3 sh -c "grep -rh 'am_relay: true' ${AGENT_HOME}/1/*/*/config.yaml 2>/dev/null | wc -l" 2>/dev/null | tr -d ' ' || echo 0)
+PRE=${PRE:-0}
 log "变更前 am_relay count=$PRE"
 
 # 变更 role: member -> relay
@@ -39,7 +40,7 @@ fi
 # 轮询 node3 实际配置出现 am_relay: true（数据面生效证据）
 EFFECT=""
 for i in $(seq 1 35); do
-  CUR=$(docker exec sdwan-e2e-node3 sh -c "grep -rh 'am_relay: true' ${AGENT_HOME}/data/1/*/*/config.yaml 2>/dev/null | wc -l" 2>/dev/null || echo 0)
+  CUR=$(docker exec sdwan-e2e-node3 sh -c "grep -rh 'am_relay: true' ${AGENT_HOME}/1/*/*/config.yaml 2>/dev/null | wc -l" 2>/dev/null || echo 0)
   if [ "${CUR:-0}" -ge 1 ]; then
     EFFECT=$(python3 -c "print(f'{__import__(\"time\").time()-$T0:.1f}')")
     break
@@ -67,7 +68,7 @@ CHG2_CODE=$(jget "$CHG2" "d.get('code')")
 if [ "$CHG2_CODE" = "0" ]; then
   REV=""
   for i in $(seq 1 60); do
-    CUR=$(docker exec sdwan-e2e-node3 sh -c "grep -rh 'am_relay: true' ${AGENT_HOME}/data/1/*/*/config.yaml 2>/dev/null | wc -l" 2>/dev/null || echo 0)
+    CUR=$(docker exec sdwan-e2e-node3 sh -c "grep -rh 'am_relay: true' ${AGENT_HOME}/1/*/*/config.yaml 2>/dev/null | wc -l" 2>/dev/null || echo 0)
     if [ "${CUR:-0}" -eq 0 ]; then REV="1"; break; fi
     sleep 1
   done

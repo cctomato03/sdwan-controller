@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cctomato03/sdwan-controller/internal/model/entity"
+	"github.com/cctomato03/sdwan-controller/internal/sdwan/policy"
 )
 
 // newSDWANJobTestService 在节点测试夹具上补齐 sys_job / sys_job_log 表。
@@ -109,5 +110,108 @@ func TestSDWANSessionMaintenanceJob(t *testing.T) {
 	}
 	if len(logs) != 1 || logs[0].Status != 1 {
 		t.Fatalf("任务日志异常: %+v", logs)
+	}
+}
+
+// newSDWANGrantJobTestService 在策略测试夹具上补齐 sys_job / sys_job_log 表，
+// 并绑定策略引擎（授权回收需要）。
+func newSDWANGrantJobTestService(t *testing.T) (*Service, *gorm.DB) {
+	t.Helper()
+	svc, db := newSDWANPolicyTestService(t)
+	if err := db.AutoMigrate(&entity.Job{}, &entity.JobLog{}); err != nil {
+		t.Fatalf("建任务表失败: %v", err)
+	}
+	svc.Policy = policy.New(db)
+	if err := svc.Policy.Reload(context.Background()); err != nil {
+		t.Fatalf("加载策略快照失败: %v", err)
+	}
+	return svc, db
+}
+
+// TestEnsureSDWANGrantReclaimJob 验证授权回收任务行幂等创建、字段约定与处理器注册（指标 31/47）。
+func TestEnsureSDWANGrantReclaimJob(t *testing.T) {
+	svc, db := newSDWANGrantJobTestService(t)
+	ctx := context.Background()
+	svc.RegisterJobHandlers()
+
+	if _, ok := JobHandlers[sdwanGrantReclaimHandler]; !ok {
+		t.Fatalf("处理器 %s 未注册", sdwanGrantReclaimHandler)
+	}
+	for i := 0; i < 2; i++ {
+		if err := svc.EnsureSDWANGrantReclaimJob(ctx); err != nil {
+			t.Fatalf("第 %d 次确保授权回收任务失败: %v", i+1, err)
+		}
+	}
+	var rows []entity.Job
+	if err := db.WithContext(ctx).Where("handler = ?", sdwanGrantReclaimHandler).Find(&rows).Error; err != nil {
+		t.Fatalf("查询任务失败: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("期望幂等后仅 1 条授权回收任务，实际 %d", len(rows))
+	}
+	job := rows[0]
+	if job.Status != 1 || job.JobType != 1 || job.Cron != sdwanGrantReclaimCron {
+		t.Fatalf("授权回收任务字段异常: status=%d jobType=%d cron=%s", job.Status, job.JobType, job.Cron)
+	}
+}
+
+// TestSDWANGrantReclaimJob 验证到期授权被自动回收为 expired、未到期保持 active（指标 31/47）。
+func TestSDWANGrantReclaimJob(t *testing.T) {
+	svc, db := newSDWANGrantJobTestService(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	svc.RegisterJobHandlers()
+
+	grants := []entity.SDWANTempGrant{
+		// 已到期 -> 应被回收。
+		{Base: entity.Base{ID: 7001}, TenantID: 1, Name: "已到期临时授权", Status: "active", ValidFrom: now.Add(-2 * time.Hour), ValidTo: now.Add(-time.Minute)},
+		// 未到期 -> 应保持 active。
+		{Base: entity.Base{ID: 7002}, TenantID: 1, Name: "未到期临时授权", Status: "active", ValidFrom: now.Add(-time.Minute), ValidTo: now.Add(time.Hour)},
+	}
+	for i := range grants {
+		if err := db.WithContext(ctx).Create(&grants[i]).Error; err != nil {
+			t.Fatalf("插入临时授权失败: %v", err)
+		}
+	}
+	escapes := []entity.SDWANEscapeGrant{
+		// 逃生授权同样到期 -> 应被回收（覆盖 #47）。
+		{Base: entity.Base{ID: 7101}, TenantID: 1, Reason: "已到期逃生授权", Status: "active", ValidFrom: now.Add(-2 * time.Hour), ValidTo: now.Add(-time.Minute)},
+	}
+	for i := range escapes {
+		if err := db.WithContext(ctx).Create(&escapes[i]).Error; err != nil {
+			t.Fatalf("插入逃生授权失败: %v", err)
+		}
+	}
+
+	if err := svc.EnsureSDWANGrantReclaimJob(ctx); err != nil {
+		t.Fatalf("确保授权回收任务失败: %v", err)
+	}
+	var job entity.Job
+	if err := db.WithContext(ctx).Where("handler = ?", sdwanGrantReclaimHandler).Take(&job).Error; err != nil {
+		t.Fatalf("查询授权回收任务失败: %v", err)
+	}
+	if err := svc.RunJob(ctx, job.ID, "test"); err != nil {
+		t.Fatalf("执行授权回收任务失败: %v", err)
+	}
+
+	tempStatus := func(idx int) string {
+		var row entity.SDWANTempGrant
+		if err := db.WithContext(ctx).Where("id = ?", grants[idx].ID).Take(&row).Error; err != nil {
+			t.Fatalf("回读临时授权失败: %v", err)
+		}
+		return row.Status
+	}
+	if got := tempStatus(0); got != "expired" {
+		t.Fatalf("到期临时授权应被回收为 expired，实际 %s", got)
+	}
+	if got := tempStatus(1); got != "active" {
+		t.Fatalf("未到期临时授权应保持 active，实际 %s", got)
+	}
+	var esc entity.SDWANEscapeGrant
+	if err := db.WithContext(ctx).Where("id = ?", escapes[0].ID).Take(&esc).Error; err != nil {
+		t.Fatalf("回读逃生授权失败: %v", err)
+	}
+	if esc.Status != "expired" {
+		t.Fatalf("到期逃生授权应被回收为 expired，实际 %s", esc.Status)
 	}
 }

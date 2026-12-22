@@ -162,6 +162,10 @@ func Run(ctx context.Context, configPath string) error {
 		if err := svc.EnsureSDWANMaintenanceJob(ctx); err != nil {
 			logger.S().Errorw("确保 SDWAN 会话维护任务失败", "err", err)
 		}
+		// 到期授权自动回收任务（指标 31/47）：与会话维护解耦，独立 cron 与观测。
+		if err := svc.EnsureSDWANGrantReclaimJob(ctx); err != nil {
+			logger.S().Errorw("确保 SDWAN 授权回收任务失败", "err", err)
+		}
 	}
 	sch := scheduler.New(svc)
 	if cfg.Scheduler.Enabled {

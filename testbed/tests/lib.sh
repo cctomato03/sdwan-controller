@@ -84,6 +84,15 @@ assert_le() {
   fi
 }
 
+assert_lt() {
+  local metric="$1" name="$2" limit="$3" got="$4"
+  if python3 -c "import sys; sys.exit(0 if float('$got') < float('$limit') else 1)"; then
+    rt_pass "$metric" "$name" "got=$got limit<$limit"
+  else
+    rt_fail "$metric" "$name" "got=$got limit<$limit"
+  fi
+}
+
 assert_ge() {
   local metric="$1" name="$2" limit="$3" got="$4"
   if python3 -c "import sys; sys.exit(0 if float('$got') >= float('$limit') else 1)"; then

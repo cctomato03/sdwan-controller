@@ -15,9 +15,13 @@ need_up=1
 if [ -f .env ] && curl -fsS "http://${CTL_IP:-10.77.0.10}:8090/healthz" >/dev/null 2>&1; then
   n_online=$(docker exec sdwan-e2e-node1 sh -c 'pgrep -x nebula | head -1' 2>/dev/null || echo "")
   n2=$(docker exec sdwan-e2e-node2 sh -c 'pgrep -x nebula | head -1' 2>/dev/null || echo "")
-  if [ -n "$n_online" ] && [ -n "$n2" ]; then
+  # 还必须存在真实的数据面配置（防止容器虽在但数据目录已被清空的陈旧状态）
+  cfg=$(docker exec sdwan-e2e-node2 sh -c 'ls /opt/sdwan/1/*/*/config.yaml 2>/dev/null | head -1' 2>/dev/null || echo "")
+  if [ -n "$n_online" ] && [ -n "$n2" ] && [ -n "$cfg" ]; then
     need_up=0
     log "测试床已在运行，跳过重建"
+  else
+    log "检测到陈旧测试床（缺数据面配置），将重建"
   fi
 fi
 if [ "$need_up" = 1 ]; then
@@ -83,4 +87,5 @@ with open(os.path.join(rd, "summary.json"), "w", encoding="utf-8") as fh:
     json.dump(summary, fh, ensure_ascii=False, indent=2)
 print(f"\n===== 汇总 =====")
 print(f"total={summary['total']} pass={summary['pass']} fail={summary['fail']} skip={summary['skip']}")
+sys.exit(1 if summary["fail"] else 0)
 PY

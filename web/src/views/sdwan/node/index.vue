@@ -444,7 +444,7 @@
         { type: 'index', width: 60, label: '序号' },
         { prop: 'name', label: '节点名称', minWidth: 150 },
         { prop: 'sn', label: '序列号', minWidth: 150, showOverflowTooltip: true },
-        { prop: 'deviceId', label: '设备唯一标识', minWidth: 230, showOverflowTooltip: true },
+        { prop: 'deviceId', label: '设备唯一标识', minWidth: 230, visible: false, showOverflowTooltip: true },
         { prop: 'hostname', label: '主机名', minWidth: 120 },
         {
           prop: 'status',
@@ -457,8 +457,8 @@
               () => statusText[row.status || ''] || row.status || '-'
             )
         },
-        { prop: 'arch', label: '架构', width: 90 },
-        { prop: 'os', label: '操作系统', minWidth: 130 },
+        { prop: 'arch', label: '架构', width: 90, visible: false },
+        { prop: 'os', label: '操作系统', minWidth: 130, visible: false },
         { prop: 'site', label: '站点', minWidth: 110 },
         { prop: 'publicIp', label: '公网 IP', minWidth: 130 },
         {
@@ -467,7 +467,7 @@
           width: 90,
           formatter: (row: SdwanNode) => `${row.health ?? 0}%`
         },
-        { prop: 'agentVersion', label: 'Agent 版本', width: 110 },
+        { prop: 'agentVersion', label: 'Agent 版本', width: 110, visible: false },
         {
           prop: 'lastSeen',
           label: '最后心跳',
